@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Protocol, runtime_checkable
 
 import pygame
@@ -10,6 +11,8 @@ from pygamine.util.blend import ALPHA_BLIT
 
 EDGE_SCROLL_ZONE = 30
 CAMERA_SPEED = 10
+DRAG_THRESHOLD = 6
+DRAG_SENSITIVITY = 1.0
 ZOOM_STEP = 0.10
 ZOOM_MIN = 0.5
 ZOOM_MAX = 2.0
@@ -52,10 +55,81 @@ class Camera:
         self._map_height = map_height or rect.height
 
         self._edge_scroll_zone = edge_scroll_zone
-        self._speed = speed
+        self._speed: float = speed
         self._zoom_step = zoom_step
         self._zoom_min = zoom_min
         self._zoom_max = zoom_max
+
+        self._edge_scroll_enabled = True
+        self._drag_pan_enabled = False
+        self._drag_sensitivity = DRAG_SENSITIVITY
+        self._right_press_pos: tuple[float, float] | None = None
+        self._drag_last_pos: tuple[float, float] | None = None
+        self._last_release_was_drag = False
+
+    # ── pan settings ──────────────────────────────────────────────────────────
+
+    @property
+    def edge_scroll_enabled(self) -> bool:
+        """Whether the mouse near the scroll_rect edges scrolls the map
+        (default True)."""
+        return self._edge_scroll_enabled
+
+    @edge_scroll_enabled.setter
+    def edge_scroll_enabled(self, value: bool) -> None:
+        self._edge_scroll_enabled = bool(value)
+
+    @property
+    def speed(self) -> float:
+        """Edge-scroll speed in px per frame (constructor `speed`, default
+        CAMERA_SPEED). Must not be negative."""
+        return self._speed
+
+    @speed.setter
+    def speed(self, value: float) -> None:
+        if value < 0:
+            raise ValueError(f"speed must not be negative, got {value}")
+        self._speed = value
+
+    @property
+    def drag_pan_enabled(self) -> bool:
+        """Whether holding the right button and dragging pans the map
+        (default False; games turn it on). Turning it off ends a drag in
+        progress."""
+        return self._drag_pan_enabled
+
+    @drag_pan_enabled.setter
+    def drag_pan_enabled(self, value: bool) -> None:
+        self._drag_pan_enabled = bool(value)
+        if not self._drag_pan_enabled:
+            self._right_press_pos = None
+            self._drag_last_pos = None
+
+    @property
+    def drag_pan_sensitivity(self) -> float:
+        """Drag pan factor (default DRAG_SENSITIVITY, 1.0): the map moves
+        this many screen px per px the cursor moves, so at 1.0 the world
+        point grabbed stays under the cursor at any zoom. Must be positive."""
+        return self._drag_sensitivity
+
+    @drag_pan_sensitivity.setter
+    def drag_pan_sensitivity(self, value: float) -> None:
+        if value <= 0:
+            raise ValueError(f"drag_pan_sensitivity must be positive, got {value}")
+        self._drag_sensitivity = value
+
+    @property
+    def is_dragging(self) -> bool:
+        """True while a right-button drag is panning the map (the button
+        is held and the cursor has moved past DRAG_THRESHOLD)."""
+        return self._drag_last_pos is not None
+
+    @property
+    def last_right_release_was_drag(self) -> bool:
+        """Whether the most recent right-button release ended a drag. Read
+        it when handling that release, so a plain right-click (False) can
+        keep its own meaning in the game."""
+        return self._last_release_was_drag
 
     # ── transforms ────────────────────────────────────────────────────────────
 
@@ -88,8 +162,24 @@ class Camera:
     # ── input ─────────────────────────────────────────────────────────────────
 
     def handle_event(self, event, mouse_pos) -> None:
+        """Zoom on the mouse wheel over the viewport; with drag panning on,
+        pan while the right button is held and dragged. `mouse_pos` is the
+        cursor in screen coordinates. A drag starts once the cursor is
+        DRAG_THRESHOLD px (straight-line) or more from where the button went down (inside
+        the viewport) and follows the cursor from that press point."""
         if event.type == pygame.MOUSEWHEEL and self._inside_viewport(mouse_pos):
             self._zoom_at(mouse_pos, self.scale * (1.0 + self._zoom_step * event.y))
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 3:
+            self._last_release_was_drag = self.is_dragging
+            self._right_press_pos = None
+            self._drag_last_pos = None
+        elif not self._drag_pan_enabled:
+            return
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            if self._inside_viewport(mouse_pos):
+                self._right_press_pos = (mouse_pos[0], mouse_pos[1])
+        elif event.type == pygame.MOUSEMOTION:
+            self._drag_to(mouse_pos)
 
     def center_on(self, world_pos) -> None:
         """Scroll so `world_pos` sits at the viewport centre, as far as the
@@ -102,6 +192,8 @@ class Camera:
         """Edge-scroll by `speed` px per frame. `frames` is how many frames'
         worth of motion this call covers -- pass elapsed_ms / frame_ms to
         keep the scroll rate independent of the actual frame rate."""
+        if not self._edge_scroll_enabled:
+            return
         if not self.scroll_rect.collidepoint(mouse_pos):
             return
         dx, dy = self._edge_scroll_delta(mouse_pos, self._speed * frames)
@@ -111,6 +203,20 @@ class Camera:
             self._clamp_offset()
 
     # ── internals ─────────────────────────────────────────────────────────────
+
+    def _drag_to(self, pos) -> None:
+        if self._drag_last_pos is None:
+            press = self._right_press_pos
+            if press is None:
+                return
+            if math.hypot(pos[0] - press[0], pos[1] - press[1]) < DRAG_THRESHOLD:
+                return
+            self._drag_last_pos = press
+        last = self._drag_last_pos
+        self._offset.x += (pos[0] - last[0]) * self._drag_sensitivity
+        self._offset.y += (pos[1] - last[1]) * self._drag_sensitivity
+        self._drag_last_pos = (pos[0], pos[1])
+        self._clamp_offset()
 
     def _edge_scroll_delta(self, pos, step: float) -> tuple[float, float]:
         """The offset change for the mouse at `pos`: `step` px away from

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pygame
 import pytest
 
-from pygamine.app.camera import Camera
+from pygamine.app.camera import CAMERA_SPEED, DRAG_THRESHOLD, Camera
 from pygamine.ecs.components.sprite_renderer2d import SpriteRenderer2D
 from pygamine.ecs.game_object import GameObject
 
@@ -422,3 +422,183 @@ def test_center_on_accounts_for_zoom():
 )
 def test_edge_scroll_delta(camera, pos, expected):
     assert camera._edge_scroll_delta(pos, 10) == expected
+
+
+# ── pan settings: edge scrolling toggles ──────────────────────────────────
+
+
+def test_pan_defaults_are_unchanged(camera):
+    assert camera.edge_scroll_enabled is True
+    assert camera.speed == CAMERA_SPEED
+    assert camera.drag_pan_enabled is False
+    assert camera.drag_pan_sensitivity == 1.0
+    assert camera.is_dragging is False
+    assert camera.last_right_release_was_drag is False
+
+
+def test_edge_scroll_can_be_disabled_and_reenabled(camera):
+    camera.edge_scroll_enabled = False
+    camera.update_with_mouse((799, 300))
+    assert (camera._offset.x, camera._offset.y) == (0.0, 0.0)
+    camera.edge_scroll_enabled = True
+    camera.update_with_mouse((799, 300))
+    assert camera._offset.x == -CAMERA_SPEED
+
+
+def test_edge_scroll_speed_can_change_at_runtime(camera):
+    camera.speed = 25
+    camera.update_with_mouse((799, 300))
+    assert camera._offset.x == -25
+
+
+def test_negative_edge_scroll_speed_is_rejected_and_keeps_old_value(camera):
+    with pytest.raises(ValueError):
+        camera.speed = -1
+    assert camera.speed == CAMERA_SPEED
+
+
+# ── drag panning ──────────────────────────────────────────────────────────
+
+
+def _down(button: int = 3) -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=button)
+
+
+def _up(button: int = 3) -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEBUTTONUP, button=button)
+
+
+def _move() -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEMOTION)
+
+
+def _press_and_move(cam: Camera, start, end) -> None:
+    cam.handle_event(_down(), start)
+    cam.handle_event(_move(), end)
+
+
+@pytest.fixture
+def pan_camera(camera) -> Camera:
+    camera.drag_pan_enabled = True
+    # Start scrolled into the middle so the drag has room both ways.
+    camera._offset.update(-400, -300)
+    return camera
+
+
+def test_drag_pan_is_off_by_default(camera):
+    camera._offset.update(-400, -300)
+    _press_and_move(camera, (400, 300), (500, 350))
+    assert (camera._offset.x, camera._offset.y) == (-400, -300)
+    assert camera.is_dragging is False
+
+
+def test_drag_does_not_start_below_the_threshold(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (400 + DRAG_THRESHOLD - 1, 300))
+    assert pan_camera.is_dragging is False
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (-400, -300)
+
+
+def test_drag_starts_at_the_threshold_and_follows_from_the_press_point(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (400 + DRAG_THRESHOLD, 300))
+    assert pan_camera.is_dragging is True
+    assert pan_camera._offset.x == -400 + DRAG_THRESHOLD
+    assert pan_camera._offset.y == -300
+
+
+def test_drag_threshold_is_straight_line_distance(pan_camera):
+    # 5 px on each axis is ~7.07 px away, past the 6 px threshold.
+    _press_and_move(pan_camera, (400, 300), (405, 305))
+    assert pan_camera.is_dragging is True
+
+
+def test_drag_keeps_the_grabbed_world_point_under_the_cursor(pan_camera):
+    pan_camera.scale = 2.0
+    pan_camera._offset.update(-800, -600)
+    grabbed = pan_camera.screen_to_world((400, 300))
+    pan_camera.handle_event(_down(), (400, 300))
+    for pos in [(420, 310), (450, 340), (390, 280)]:
+        pan_camera.handle_event(_move(), pos)
+        world = pan_camera.screen_to_world(pos)
+        assert (world.x, world.y) == pytest.approx((grabbed.x, grabbed.y))
+
+
+def test_drag_delta_scales_with_sensitivity(pan_camera):
+    pan_camera.drag_pan_sensitivity = 2.0
+    _press_and_move(pan_camera, (400, 300), (420, 310))
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (-400 + 40, -300 + 20)
+
+
+def test_drag_delta_is_in_screen_pixels_at_any_zoom(pan_camera):
+    pan_camera.scale = 2.0
+    pan_camera._offset.update(-800, -600)
+    _press_and_move(pan_camera, (400, 300), (420, 310))
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (-780, -590)
+
+
+def test_drag_is_clamped_like_other_scrolling(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (900, 700))
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (0, 0)
+    pan_camera.handle_event(_move(), (-100, -100))
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (-800, -600)
+
+
+def test_motion_without_a_press_does_not_pan(pan_camera):
+    pan_camera.handle_event(_move(), (500, 400))
+    assert (pan_camera._offset.x, pan_camera._offset.y) == (-400, -300)
+
+
+def test_press_outside_the_viewport_does_not_start_a_drag(pan_camera):
+    _press_and_move(pan_camera, (900, 300), (850, 300))
+    assert pan_camera.is_dragging is False
+    assert pan_camera._offset.x == -400
+
+
+def test_other_buttons_do_not_drag(pan_camera):
+    pan_camera.handle_event(_down(1), (400, 300))
+    pan_camera.handle_event(_move(), (450, 300))
+    assert pan_camera._offset.x == -400
+
+
+def test_release_after_a_drag_sets_the_flag(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(_up(), (450, 300))
+    assert pan_camera.last_right_release_was_drag is True
+    assert pan_camera.is_dragging is False
+
+
+def test_plain_right_click_release_clears_the_flag(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(_up(), (450, 300))
+    pan_camera.handle_event(_down(), (450, 300))
+    pan_camera.handle_event(_move(), (452, 301))
+    pan_camera.handle_event(_up(), (452, 301))
+    assert pan_camera.last_right_release_was_drag is False
+
+
+def test_release_flag_is_false_when_drag_pan_is_disabled(camera):
+    _press_and_move(camera, (400, 300), (450, 300))
+    camera.handle_event(_up(), (450, 300))
+    assert camera.last_right_release_was_drag is False
+
+
+def test_left_button_release_leaves_the_flag_alone(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(_up(), (450, 300))
+    pan_camera.handle_event(_up(1), (450, 300))
+    assert pan_camera.last_right_release_was_drag is True
+
+
+def test_disabling_drag_pan_ends_a_drag_in_progress(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.drag_pan_enabled = False
+    assert pan_camera.is_dragging is False
+    pan_camera.drag_pan_enabled = True
+    offset = pan_camera._offset.x
+    pan_camera.handle_event(_move(), (500, 300))
+    assert pan_camera._offset.x == offset
+
+
+def test_non_positive_sensitivity_is_rejected_and_keeps_old_value(camera):
+    with pytest.raises(ValueError):
+        camera.drag_pan_sensitivity = 0
+    assert camera.drag_pan_sensitivity == 1.0
