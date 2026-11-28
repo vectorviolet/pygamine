@@ -15,7 +15,7 @@ It shares the bottom-center slot with notices (see `pygamine.app.notice`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import pygame
 
@@ -30,7 +30,8 @@ _KEY_PREFIX = "window_mode."
 class ModeLabelStyle(PillStyle):
     """The pill's look (`PillStyle`) plus how long the label stays. Immutable:
     restyle by assigning a new one (`dataclasses.replace(label.style, ...)`).
-    Assigning it also restyles the shared pill, so notices look the same."""
+    Assigning it also restyles the shared pill, so notices look the same;
+    reading `label.style` gives the slot's current look plus the label's timing."""
 
     hold_ms: int = 1500
     fade_ms: int = 300
@@ -58,18 +59,29 @@ class ModeLabel:
     ) -> None:
         self.enabled = True
         self.slot = slot if slot is not None else BottomSlot()
-        self._style = style if style is not None else ModeLabelStyle()
-        self.slot.style = self._style
+        # The timing is the label's own; the look lives in the shared slot.
+        # Without a `style`, the slot's look is left as it is.
+        self.hold_ms = ModeLabelStyle.hold_ms
+        self.fade_ms = ModeLabelStyle.fade_ms
+        if style is not None:
+            self.style = style
         self._text = ""
 
     @property
     def style(self) -> ModeLabelStyle:
-        return self._style
+        """The slot's current look plus this label's timing."""
+        look = {f.name: getattr(self.slot.style, f.name) for f in fields(PillStyle)}
+        return ModeLabelStyle(hold_ms=self.hold_ms, fade_ms=self.fade_ms, **look)
 
     @style.setter
     def style(self, style: ModeLabelStyle) -> None:
-        self._style = style
-        self.slot.style = style
+        """Sets the label's timing and, as an explicit restyle, the shared look
+        (a `PillStyle` assigned to `notice_slot.style` leaves the timing alone)."""
+        self.hold_ms = style.hold_ms
+        self.fade_ms = style.fade_ms
+        self.slot.style = PillStyle(
+            **{f.name: getattr(style, f.name) for f in fields(PillStyle)}
+        )
 
     @property
     def text(self) -> str:
@@ -81,12 +93,14 @@ class ModeLabel:
         if not self.enabled:
             return
         self._text = mode_text(mode)
-        self.slot.show(self._text, self, self._style.hold_ms, self._style.fade_ms)
+        self.slot.show(self._text, self, self.hold_ms, self.fade_ms)
 
     def opacity(self) -> int:
         """0-255 right now; 0 once expired or when a notice replaced the label."""
         return self.slot.opacity() if self.slot.owner is self else 0
 
     def draw(self, surface: pygame.Surface) -> None:
-        """Draws the slot (whatever it shows) on `surface`."""
-        self.slot.draw(surface)
+        """Draws the label if it is what the slot shows (`Application` draws the
+        slot itself; don't call both)."""
+        if self.slot.owner is self:
+            self.slot.draw(surface)

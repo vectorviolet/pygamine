@@ -9,8 +9,8 @@ notification sits there.
 A message holds for its `hold_ms`, then fades out over `fade_ms`. It runs on
 real time (`pygame.time.get_ticks()`), so it keeps going while a game is
 paused. Long text wraps to at most `PillStyle.max_lines` lines. The pill is
-rendered once per show (again only if the style is replaced or the screen is
-narrower than the pill).
+rendered once per show, when it is first drawn at the real screen width (again
+only if the style or that width changes).
 
 `Application` owns the slot (`Application.notice_slot`), the label
 (`Application.mode_label`) and the notices (`Application.notice`). Restyle the
@@ -58,29 +58,56 @@ class PillStyle:
     max_lines: int = 2  # longer text is cut with an ellipsis
 
 
-def wrap_text(
-    font: pygame.font.Font, text: str, width: int, max_lines: int
-) -> list[str]:
-    """Greedy word wrap of `text` into at most `max_lines` lines no wider than
-    `width`; what doesn't fit is cut off with an ellipsis."""
+def _break_word(font: pygame.font.Font, word: str, width: int) -> list[str]:
+    """`word` cut by characters into pieces no wider than `width` (a single
+    character wider than `width` stays whole)."""
+    pieces: list[str] = []
+    while font.size(word)[0] > width and len(word) > 1:
+        cut = len(word) - 1
+        while cut > 1 and font.size(word[:cut])[0] > width:
+            cut -= 1
+        pieces.append(word[:cut])
+        word = word[cut:]
+    return pieces + [word]
+
+
+def _wrap_paragraph(font: pygame.font.Font, text: str, width: int) -> list[str]:
     lines: list[str] = []
     line = ""
     for word in text.split():
+        *full, word = _break_word(font, word, width)
+        if full:
+            if line:
+                lines.append(line)
+            lines.extend(full)
+            line = ""
         candidate = f"{line} {word}" if line else word
         if line and font.size(candidate)[0] > width:
             lines.append(line)
             line = word
         else:
             line = candidate
-    if line:
-        lines.append(line)
+    return [*lines, line]
+
+
+def wrap_text(
+    font: pygame.font.Font, text: str, width: int, max_lines: int
+) -> list[str]:
+    """Word wrap of `text` into at most `max_lines` lines no wider than `width`.
+    An explicit newline starts a new line; a word wider than `width` is broken
+    by characters; what doesn't fit in `max_lines` is cut off with an ellipsis."""
+    lines: list[str] = []
+    for paragraph in text.splitlines() or [""]:
+        lines.extend(_wrap_paragraph(font, paragraph, width))
+    while len(lines) > 1 and not lines[-1]:
+        lines.pop()
     if len(lines) > max_lines:
         lines = lines[:max_lines]
-        last = lines[-1] + "…"
+        last = lines[-1].rstrip() + "…"
         while len(last) > 1 and font.size(last)[0] > width:
-            last = last[:-2] + "…"
+            last = last[:-2].rstrip() + "…"
         lines[-1] = last
-    return lines or [""]
+    return lines
 
 
 class BottomSlot:
@@ -96,8 +123,9 @@ class BottomSlot:
         self._active = False
         # The rendered pill and what it was built from.
         self._pill: pygame.Surface | None = None
-        self._pill_source: tuple[str, PillStyle] | None = None
-        self._pill_limit = 0  # the width limit the pill was wrapped to
+        # What the pill was built from; it is built in draw(), at the real
+        # screen width, once per show() (again if the style or the width changes).
+        self._pill_source: tuple[str, PillStyle, int] | None = None
 
     @property
     def text(self) -> str:
@@ -117,7 +145,8 @@ class BottomSlot:
         self._fade_ms = fade_ms
         self._shown_at = pygame.time.get_ticks()
         self._active = True
-        self._build(self.style.max_width)
+        self._pill = None
+        self._pill_source = None
 
     def opacity(self) -> int:
         """0-255 right now: 255 while held, fading to 0, then 0 once expired."""
@@ -149,8 +178,7 @@ class BottomSlot:
             x = (pill.get_width() - image.get_width()) // 2
             pill.blit(image, (x, pad_y + i * line_h))
         self._pill = pill
-        self._pill_source = (self._text, style)
-        self._pill_limit = limit
+        self._pill_source = (self._text, style, limit)
         return pill
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -159,10 +187,8 @@ class BottomSlot:
         if alpha == 0:
             return
         limit = min(self.style.max_width, surface.get_width() - 2 * _SCREEN_MARGIN)
-        if self._pill is None or self._pill_source != (self._text, self.style):
-            self._build(limit)  # the style was replaced since show()
-        elif self._pill.get_width() > limit and self._pill_limit > limit:
-            self._build(limit)  # a screen narrower than the pill: wrap tighter
+        if self._pill is None or self._pill_source != (self._text, self.style, limit):
+            self._build(limit)
         assert self._pill is not None
         self._pill.set_alpha(alpha)
         rect = self._pill.get_rect(

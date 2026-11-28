@@ -168,6 +168,9 @@ def test_the_pill_is_built_once_per_show_not_per_frame(clock, monkeypatch):
         label.draw(surface)
     assert len(builds) == 1
     label.show("fullscreen")
+    assert len(builds) == 1  # built when first drawn, not in show()
+    label.draw(surface)
+    label.draw(surface)
     assert len(builds) == 2
 
 

@@ -7,7 +7,7 @@ import pytest
 
 from pygamine import web
 from pygamine.app import notice as notice_module
-from pygamine.app.mode_label import ModeLabel
+from pygamine.app.mode_label import ModeLabel, ModeLabelStyle
 from pygamine.app.notice import (
     PRIVATE_WINDOW_KEY,
     PRIVATE_WINDOW_TEXT,
@@ -175,6 +175,9 @@ def test_the_pill_is_built_once_per_show_not_per_frame(clock, table, monkeypatch
         notice.slot.draw(surface)
     assert len(builds) == 1
     notice.show("k", "Other")
+    assert len(builds) == 1  # lazy: built by the first draw after show()
+    notice.slot.draw(surface)
+    notice.slot.draw(surface)
     assert len(builds) == 2
 
 
@@ -250,8 +253,76 @@ def test_a_screen_narrower_than_the_pill_wraps_it_tighter_once(
     narrow = pygame.Surface((220, 200))
     for _ in range(4):
         notice.slot.draw(narrow)
-    assert len(builds) == 2  # once at show(), once for the narrow screen
+    assert len(builds) == 1  # one build at the real width, not per frame
     assert lit_pixels(narrow) > 0
     for x in range(8):  # nothing in the side margins
         assert narrow.get_at((x, 160))[:3] == (0, 0, 0)
         assert narrow.get_at((219 - x, 160))[:3] == (0, 0, 0)
+
+
+def test_a_wider_screen_rewraps_the_pill_wider(clock, table):
+    notice = Notice(BottomSlot(PillStyle(max_width=900)))
+    notice.show("k", LONG)
+    narrow = pygame.Surface((300, 200))
+    notice.slot.draw(narrow)
+    narrow_w = notice.slot._pill.get_width()
+    notice.slot.draw(pygame.Surface((900, 200)))
+    assert notice.slot._pill.get_width() > narrow_w
+
+
+def test_a_word_longer_than_the_width_is_broken(clock):
+    font = pygame.font.Font(None, 24)
+    lines = wrap_text(font, "W" * 80, 150, 20)
+    assert len(lines) > 1 and all(font.size(line)[0] <= 150 for line in lines)
+    assert "".join(lines) == "W" * 80
+
+
+def test_explicit_newlines_are_line_breaks_and_max_lines_still_holds():
+    font = pygame.font.Font(None, 24)
+    assert wrap_text(font, "One\nTwo", 500, 2) == ["One", "Two"]
+    three = wrap_text(font, "One\nTwo\nThree", 500, 2)
+    assert len(three) == 2 and three[1] == "Two…"
+
+
+def test_the_ellipsis_follows_no_trailing_space():
+    font = pygame.font.Font(None, 24)
+    lines = wrap_text(font, "aaa bbb ccc ddd eee", font.size("aaa bbb")[0], 2)
+    assert lines[-1].endswith("…") and " …" not in lines[-1]
+
+
+def test_the_label_does_not_draw_what_a_notice_replaced(clock, table):
+    slot = BottomSlot()
+    label = ModeLabel(slot=slot)
+    notice = Notice(slot)
+    label.show("windowed")
+    notice.show("k", "Careful")
+    surface = pygame.Surface(SIZE)
+    label.draw(surface)
+    assert lit_pixels(surface) == 0
+    notice.slot.draw(surface)
+    assert lit_pixels(surface) > 0
+
+
+def test_label_timing_and_slot_look_are_independent(clock, table):
+    slot = BottomSlot()
+    label = ModeLabel(slot=slot)  # no style: the slot's look is untouched
+    slot.style = PillStyle(bottom_margin=77)
+    assert label.style.bottom_margin == 77  # reads the slot's current look
+    assert (label.style.hold_ms, label.style.fade_ms) == (1500, 300)
+    label.hold_ms = 10
+    slot.style = PillStyle(bottom_margin=55)  # a look change keeps the timing
+    assert label.style.hold_ms == 10 and label.style.bottom_margin == 55
+    label.show("windowed")
+    clock["ms"] += 11 + 300
+    assert label.opacity() == 0
+    notice = Notice(slot)
+    notice.show("k", "Hello")
+    clock["ms"] += 5999
+    assert notice.opacity() == 255  # the label's timing doesn't touch notices
+
+
+def test_assigning_the_label_style_sets_timing_and_look(clock):
+    label = ModeLabel()
+    label.style = ModeLabelStyle(hold_ms=40, fade_ms=20, bottom_margin=90)
+    assert (label.hold_ms, label.fade_ms) == (40, 20)
+    assert label.slot.style.bottom_margin == 90

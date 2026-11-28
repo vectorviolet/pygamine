@@ -75,6 +75,8 @@ in it.
   `webkitRequestFileSystem`, IndexedDB and `storage.persisted()` (false) in all three, so the old
   "tiny incognito quota" trick no longer works. Firefox and Safari were not measured.
   `Application(private_window_notice=False)` turns it off. Engine keys: `Notice.TEXT_KEYS`.
+  Newest wins applies to it too: an F11 label (or a game notice) within its first 6 s replaces
+  it. Accepted by the owner's rule, not a bug.
 
 ![A two-line notice](../img/notice-two-lines.png)
 
