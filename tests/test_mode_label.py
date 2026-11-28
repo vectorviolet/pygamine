@@ -129,13 +129,63 @@ def test_f11_on_desktop_shows_the_new_mode(clock, table):
     assert app.mode_label.opacity() == 255  # restarted
 
 
-def test_f11_on_the_web_names_the_mode_it_is_switching_to(browser, clock, table):
+def test_f11_on_the_web_shows_the_label_when_the_browser_has_switched(
+    browser, clock, table
+):
     app = _TrackedApp()
     f11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
     app._handle_core_event(f11)
+    app._frame()
+    assert app.mode_label.opacity() == 0  # requested, not happened yet
+    browser.settle()
+    app._frame()
     assert app.mode_label.text == "Fullscreen"
+    assert app.mode_label.opacity() == 255
+    clock["ms"] += 3000
     app._handle_core_event(f11)
+    browser.settle()
+    app._frame()
     assert app.mode_label.text == "Windowed"
+
+
+def test_the_label_is_only_the_f11_handlers_job(clock, table):
+    app = _TrackedApp()
+    app.cycle_window_mode()
+    assert app.mode_label.opacity() == 0
+
+
+def test_the_pill_is_built_once_per_show_not_per_frame(clock, monkeypatch):
+    builds = []
+    real_font = pygame.font.Font
+    monkeypatch.setattr(
+        pygame.font, "Font", lambda *a: builds.append(a) or real_font(*a)
+    )
+    label = ModeLabel()
+    label.show("windowed")
+    surface = pygame.Surface(SIZE)
+    for _ in range(5):
+        clock["ms"] += 100
+        label.draw(surface)
+    assert len(builds) == 1
+    label.show("fullscreen")
+    assert len(builds) == 2
+
+
+def test_replacing_the_style_rebuilds_the_pill(clock):
+    label = ModeLabel()
+    label.show("windowed")
+    label.style = ModeLabelStyle(bottom_margin=100, background=(255, 0, 0, 255))
+    surface = pygame.Surface(SIZE)
+    label.draw(surface)
+    assert surface.get_at((SIZE[0] // 2, SIZE[1] - 101))[0] > 0
+
+
+def test_text_keys_list_every_key_the_label_reads():
+    assert ModeLabel.TEXT_KEYS == (
+        "window_mode.fullscreen",
+        "window_mode.borderless",
+        "window_mode.windowed",
+    )
 
 
 def test_the_frame_draws_the_label_last_and_real_time_passes_while_paused(clock, table):

@@ -11,12 +11,14 @@ would tear down the shared pygame session for every later test in the suite.
 from __future__ import annotations
 
 import os
+import platform
 import sys
 
 import pygame
 import pytest
 
 from pygamine.app.application import WINDOW_MARGIN, Application, fit_rect
+from conftest import FakeWindow
 from pygamine.app.mouse import Mouse
 
 
@@ -1465,28 +1467,61 @@ def test_run_async_shows_the_splash_first():
     assert app.calls[-1] == "present"
 
 
-# ── web build: F11 toggles the browser's fullscreen ────────────────────────
+# ── web build: F11 asks the browser for fullscreen ─────────────────────────
 
 
-def test_f11_on_the_web_toggles_browser_fullscreen_not_window_modes(browser):
+F11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
+
+
+def test_f11_on_the_web_reports_the_requested_mode_at_once_and_the_real_one_after(
+    browser,
+):
     app = _TrackedApp()
-    f11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
     # The browser's state, not the Display's (which starts as "fullscreen").
     assert not app._is_fullscreen
     assert app.window_mode == app._window_mode == "windowed"
-    app._handle_core_event(f11)
-    assert browser.document.enter_calls == 1
-    assert app._is_fullscreen
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True]
+    assert browser.document.fullscreenElement is None  # the browser is slow
+    assert app._is_fullscreen  # but the requested mode is already reported
     assert app.window_mode == app._window_mode == "fullscreen"
-    app._handle_core_event(f11)
-    assert browser.document.exit_calls == 1
-    assert not app._is_fullscreen
+    browser.settle()
+    app._frame()
+    assert app._is_fullscreen and app.window_mode == "fullscreen"
+    app._handle_core_event(F11)
+    assert app.window_mode == "windowed"
+    browser.settle()
+    app._frame()
+    assert browser.fullscreen_requests == [True, False]
     assert app.window_mode == "windowed"
 
 
+def test_a_second_f11_while_the_first_is_pending_sends_no_second_request(browser):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True]
+    assert app.window_mode == "fullscreen"
+
+
+def test_a_refused_fullscreen_request_leaves_the_mode_and_allows_another_try(browser):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    browser.reject()
+    app._frame()
+    assert app.window_mode == "windowed" and not app._is_fullscreen
+    assert app.mode_label.opacity() == 0  # nothing happened, nothing is shown
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True, True]
+
+
 def test_cycle_window_mode_on_desktop_never_touches_the_page(monkeypatch):
+    window = FakeWindow()
+    monkeypatch.setattr(platform, "window", window, raising=False)  # desktop platform
     app = _TrackedApp()
     calls = []
     monkeypatch.setattr(app.display, "cycle_window_mode", calls.append)
     app.cycle_window_mode(2)
     assert calls == [2]
+    assert window.fullscreen_requests == [] and window.evals == []
+    assert window.document.enter_calls == window.document.exit_calls == 0

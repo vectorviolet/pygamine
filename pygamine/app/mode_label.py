@@ -6,7 +6,7 @@ again restarts it with the new text. It runs on real time
 (`pygame.time.get_ticks()`), so it keeps going while a game is paused.
 
 The text comes from localization (`window_mode.<mode>`, e.g.
-`window_mode.fullscreen`) and falls back to English ("Fullscreen",
+`window_mode.fullscreen`; the full list is `ModeLabel.TEXT_KEYS`) and falls back to English ("Fullscreen",
 "Windowed", "Borderless") when the game's language files lack the key.
 `Application` owns one (`Application.mode_label`); turn it off with
 `mode_label.enabled = False` or restyle it by replacing `mode_label.style`.
@@ -19,15 +19,17 @@ from dataclasses import dataclass
 
 import pygame
 
+from pygamine.app.display import WINDOW_MODES
 from pygamine.util.blend import alpha_blit_flag
 from pygamine.util.localization import localization
 
 _KEY_PREFIX = "window_mode."
 
 
-@dataclass
+@dataclass(frozen=True)
 class ModeLabelStyle:
-    """How the label looks and how long it stays. Every field can be changed."""
+    """How the label looks and how long it stays. Immutable: restyle by
+    assigning a new one (`dataclasses.replace(label.style, ...)`)."""
 
     font: pygame.font.Font | None = None  # None: pygame's default font
     font_size: int = 24  # used only when `font` is None
@@ -52,12 +54,20 @@ def mode_text(mode: str) -> str:
 class ModeLabel:
     """Shows the name of the current window mode for a moment."""
 
+    # Every localization key the label reads, so a game can whitelist them in a
+    # "no unused key" test or check its language files for them.
+    TEXT_KEYS: tuple[str, ...] = tuple(_KEY_PREFIX + mode for mode in WINDOW_MODES)
+
     def __init__(self, style: ModeLabelStyle | None = None) -> None:
         self.enabled = True
         self.style = style if style is not None else ModeLabelStyle()
         self._text = ""
         self._shown_at = 0
         self._active = False
+        # The rendered pill and what it was built from: built once per show()
+        # (and again only if the style is replaced meanwhile).
+        self._pill: pygame.Surface | None = None
+        self._pill_source: tuple[str, ModeLabelStyle] | None = None
 
     @property
     def text(self) -> str:
@@ -71,6 +81,8 @@ class ModeLabel:
         self._text = mode_text(mode)
         self._shown_at = pygame.time.get_ticks()
         self._active = True
+        self._pill = self._render()
+        self._pill_source = (self._text, self.style)
 
     def opacity(self) -> int:
         """0-255 right now: 255 while held, fading to 0, then 0 once expired."""
@@ -85,11 +97,7 @@ class ModeLabel:
             return 0
         return round(255 * (1 - (elapsed - style.hold_ms) / style.fade_ms))
 
-    def draw(self, surface: pygame.Surface) -> None:
-        """Draws the label on `surface` (the logical screen), if it is visible."""
-        alpha = self.opacity()
-        if alpha == 0:
-            return
+    def _render(self) -> pygame.Surface:
         style = self.style
         font = style.font or pygame.font.Font(None, style.font_size)
         text = font.render(self._text, True, style.text_color)
@@ -102,11 +110,21 @@ class ModeLabel:
             pill, style.background, pill.get_rect(), border_radius=style.corner_radius
         )
         pill.blit(text, (pad_x, pad_y))
-        pill.set_alpha(alpha)
-        rect = pill.get_rect(
+        return pill
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Draws the label on `surface` (the logical screen), if it is visible."""
+        alpha = self.opacity()
+        if alpha == 0:
+            return
+        if self._pill is None or self._pill_source != (self._text, self.style):
+            self._pill = self._render()  # the style was replaced since show()
+            self._pill_source = (self._text, self.style)
+        self._pill.set_alpha(alpha)
+        rect = self._pill.get_rect(
             midbottom=(
                 surface.get_width() // 2,
-                surface.get_height() - style.bottom_margin,
+                surface.get_height() - self.style.bottom_margin,
             )
         )
-        surface.blit(pill, rect, special_flags=alpha_blit_flag(sys.platform))
+        surface.blit(self._pill, rect, special_flags=alpha_blit_flag(sys.platform))

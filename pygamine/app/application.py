@@ -124,6 +124,9 @@ class Application:
         # Names the new window mode after F11; see ModeLabel for turning it off
         # (`mode_label.enabled = False`) or restyling it (`mode_label.style`).
         self.mode_label = ModeLabel()
+        # Web only: the fullscreen state asked for and not yet confirmed by the
+        # browser (None while nothing is pending); see _web_fullscreen().
+        self._web_fullscreen_request: bool | None = None
 
     @staticmethod
     def init_pygame() -> None:
@@ -197,11 +200,11 @@ class Application:
     @property
     def window_mode(self) -> WindowMode:
         """Current window mode, one of WINDOW_MODES (read-only). On the web
-        the browser has only two: "fullscreen" while the page is in the
-        browser's fullscreen, else "windowed" (the Display's own mode means
-        nothing there), so a label driven by this agrees with F11."""
+        the browser has only two, "fullscreen" and "windowed" (the Display's
+        own mode means nothing there): the one F11 asked for right away, and
+        the browser's real state once that settles (see `_web_fullscreen()`)."""
         if web.is_web():
-            return "fullscreen" if web.is_fullscreen() else "windowed"
+            return "fullscreen" if self._web_fullscreen() else "windowed"
         return self.display.window_mode
 
     @property
@@ -214,10 +217,33 @@ class Application:
         """True only for exclusive FULLSCREEN -- kept as a read-only alias
         for existing callers that only care about the
         fullscreen/not-fullscreen distinction. On the web it is the
-        browser's fullscreen state (see pygamine.web)."""
+        browser's fullscreen state (see `_web_fullscreen()`)."""
         if web.is_web():
-            return web.is_fullscreen()
+            return self._web_fullscreen()
         return self.display.is_fullscreen
+
+    def _web_fullscreen(self) -> bool:
+        """The page's fullscreen state: what was requested while the browser
+        has not answered yet, else what the browser reports. A browser applies
+        (or refuses) a request a frame or more later, so reading only the
+        browser would show the old mode right after F11."""
+        if self._web_fullscreen_request is not None:
+            return self._web_fullscreen_request
+        return web.is_fullscreen()
+
+    def _poll_web_fullscreen(self) -> None:
+        """Once per frame: settles a pending fullscreen request. When the
+        browser has applied it, the request is dropped and the mode label shows
+        the new mode; when the browser refused it, the request is dropped and
+        nothing is shown (the mode stays as it was)."""
+        request = self._web_fullscreen_request
+        if request is None:
+            return
+        if web.take_fullscreen_failure():
+            self._web_fullscreen_request = None
+        elif web.is_fullscreen() == request:
+            self._web_fullscreen_request = None
+            self.mode_label.show(self.window_mode)
 
     def set_window_mode(self, mode: WindowMode) -> None:
         """Apply one of WINDOW_MODES; raises ValueError for anything else."""
@@ -227,15 +253,19 @@ class Application:
         """Advance through WINDOW_MODES by `step` (wraps around) and apply
         the result. F11 calls this with the default step. The browser has no
         window modes, so on the web this toggles the page's fullscreen instead
-        and `step` is ignored. Afterwards `mode_label` shows the new mode."""
+        and `step` is ignored. The request is not applied at once: until the
+        browser answers, `window_mode` already reports the requested mode, and
+        another call is ignored (so a quick second F11 sends no second
+        request). The mode label is the F11 handler's job, not this method's.
+        A game that overrides this without calling `super()` gets no pending
+        state on the web (and, there, no label)."""
         if web.is_web():
-            # The browser applies fullscreen later, so name the opposite of now.
-            entering = not web.is_fullscreen()
-            web.toggle_fullscreen()
-            self.mode_label.show("fullscreen" if entering else "windowed")
+            if self._web_fullscreen_request is not None:
+                return
+            self._web_fullscreen_request = not web.is_fullscreen()
+            web.set_fullscreen(self._web_fullscreen_request)
             return
         self.display.cycle_window_mode(step)
-        self.mode_label.show(self.display.window_mode)
 
     def set_render_scale(self, scale: float) -> None:
         """Change the internal render resolution relative to the real
@@ -335,6 +365,7 @@ class Application:
         self.draw_mouse()
         if self._is_in_debug_mode:
             self.draw_debug()
+        self._poll_web_fullscreen()
         self.mode_label.draw(self.window)  # last: on top of everything
         self._present()
 
@@ -363,6 +394,9 @@ class Application:
                 self._is_in_debug_mode = not self._is_in_debug_mode
             elif event.key == pygame.K_F11:
                 self.cycle_window_mode()
+                if not web.is_web():
+                    self.mode_label.show(self.window_mode)
+                # On the web the label waits for the browser: _poll_web_fullscreen().
         elif event.type == pygame.QUIT:
             self.on_exit_request()
 

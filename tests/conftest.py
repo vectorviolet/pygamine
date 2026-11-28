@@ -88,13 +88,41 @@ class FakeWindow:
         self.document = FakeDocument()
         self.opened: list[tuple[str, str]] = []
         self.evals: list[str] = []
+        # Fullscreen requests (True = enter) the game made, and the ones the
+        # browser has accepted but not applied yet (a real browser answers
+        # later); see settle() and reject().
+        self.fullscreen_requests: list[bool] = []
+        self._queued: list[bool] = []
 
     def eval(self, script: str) -> None:
-        # Stands in for the page script: it creates the latch the game polls,
-        # once (the real script is guarded the same way).
+        # Stands in for the page scripts: they create the state the game polls,
+        # once (the real scripts are guarded the same way).
         self.evals.append(script)
-        if not hasattr(self, "pygamineFocus"):
+        if "pygamineFocus" in script and not hasattr(self, "pygamineFocus"):
             self.pygamineFocus = types.SimpleNamespace(lost=False)
+        if "pygamineFullscreen" in script and not hasattr(self, "pygamineFullscreen"):
+            self.pygamineFullscreen = types.SimpleNamespace(failed=False)
+
+    def pygamineSetFullscreen(self, on: bool) -> None:  # noqa: N802
+        """The page script's function: requests the state; applies it later."""
+        assert hasattr(self, "pygamineFullscreen"), "the page script did not run"
+        self.fullscreen_requests.append(on)
+        if on != (self.document.fullscreenElement is not None):
+            self._queued.append(on)
+
+    def settle(self) -> None:
+        """The browser answers: every accepted request takes effect."""
+        for on in self._queued:
+            if on:
+                self.document.requestFullscreen()
+            else:
+                self.document.exitFullscreen()
+        self._queued.clear()
+
+    def reject(self) -> None:
+        """The browser refuses the pending request (a rejected Promise)."""
+        self._queued.clear()
+        self.pygamineFullscreen.failed = True
 
     def lose_focus(self, *, back: bool = False) -> None:
         """What the page script records when the tab hides or the window blurs."""

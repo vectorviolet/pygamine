@@ -4,8 +4,13 @@ Everything that touches the browser lives here, so a game asks `is_web()` and
 calls these functions, and tests replace them (or pygbag's `platform.window`)
 with fakes. On desktop only `is_web()` is ever meant to be called.
 
-`Application` already uses this module: on the web, F11 toggles the browser's
-fullscreen (`toggle_fullscreen()`) instead of cycling window modes.
+`Application` already uses this module: on the web, F11 asks the browser for
+fullscreen (`set_fullscreen()`) instead of cycling window modes.
+
+Fullscreen is asynchronous in a browser: `set_fullscreen()` only *requests* it,
+and `is_fullscreen()` turns true (or never does, if the browser refuses) a
+frame or more later. `Application` keeps the requested state until
+`is_fullscreen()` confirms it or `take_fullscreen_failure()` reports a refusal.
 """
 
 from __future__ import annotations
@@ -39,14 +44,62 @@ def is_fullscreen() -> bool:
     return _window().document.fullscreenElement is not None
 
 
-def toggle_fullscreen() -> None:
-    """Enters the browser's fullscreen mode, or leaves it. The browser only
-    allows this from a click or key press (F11 or a button press is one)."""
+# The page script for fullscreen. A page script (not Python calling the DOM
+# directly) so that a refused request, which the browser reports as a rejected
+# Promise, is caught in the page (no unhandled rejection) and recorded for
+# `take_fullscreen_failure()`. It also stops the browser's own F11 handling
+# (`preventDefault` on the keydown, in the capture phase; the game still sees
+# the key): without it F11 would toggle the browser's native fullscreen behind
+# the game's back, and the game's idea of the state would go out of sync.
+_FULLSCREEN_JS = """
+if (!window.pygamineFullscreen) {
+  window.pygamineFullscreen = {failed: false};
+  window.pygamineSetFullscreen = function (on) {
+    var failed = function () { window.pygamineFullscreen.failed = true; };
+    try {
+      var result = null;
+      if (on && !document.fullscreenElement) {
+        result = document.documentElement.requestFullscreen();
+      } else if (!on && document.fullscreenElement) {
+        result = document.exitFullscreen();
+      }
+      if (result && result.catch) { result.catch(failed); }
+    } catch (error) { failed(); }
+  };
+  window.addEventListener("keydown", function (event) {
+    if (event.key === "F11") { event.preventDefault(); }
+  }, true);
+}
+"""
+
+
+def set_fullscreen(on: bool) -> None:
+    """Asks the browser to enter (`on`) or leave fullscreen. It is a request:
+    the state changes later, so poll `is_fullscreen()` and
+    `take_fullscreen_failure()`. The browser only allows it from a click or
+    key press (F11 or a button press is one). Asking for the state the page is
+    already in does nothing."""
     window = _window()
-    if window.document.fullscreenElement is not None:
-        window.document.exitFullscreen()
-    else:
-        window.document.documentElement.requestFullscreen()
+    window.eval(_FULLSCREEN_JS)
+    window.pygamineSetFullscreen(on)
+
+
+def toggle_fullscreen() -> None:
+    """Requests the opposite of the current fullscreen state; see
+    `set_fullscreen()`."""
+    set_fullscreen(not is_fullscreen())
+
+
+def take_fullscreen_failure() -> bool:
+    """True if the browser refused a fullscreen request since the last call
+    (a rejected Promise, or an exception); clears that record."""
+    state = getattr(_window(), "pygamineFullscreen", None)
+    assert state is not None, (
+        "set_fullscreen() must run before take_fullscreen_failure()"
+    )
+    failed = bool(state.failed)
+    state.failed = False
+    return failed
 
 
 # The page script that watches the browser's focus. It runs in the page (via
