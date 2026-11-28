@@ -121,6 +121,8 @@ def _resolve_chain(
     the object that started the lookup, for error messages. Results are cached
     in `resolved`.
     """
+    if not isinstance(base_name, str):
+        raise TypeError(f"Object '{name}' has a non-string 'extends': {base_name!r}")
     chain: list[str] = []
     current = base_name
     while current not in resolved:
@@ -139,6 +141,10 @@ def _resolve_chain(
         parent = templates[current].get("extends")
         if parent is None:
             break
+        if not isinstance(parent, str):
+            raise TypeError(
+                f"Template '{current}' has a non-string 'extends': {parent!r}"
+            )
         current = parent
     # Merge from the root of the chain down to the template itself.
     merged: dict = resolved[current] if current in resolved else {}
@@ -173,7 +179,7 @@ class PanelLoaderExt(PanelLoader):
     A template may itself ``extends`` another template (any depth): the chain is
     merged grandparent -> parent -> object, each level's keys winning, one level
     at a time (a key such as ``hover`` is replaced whole, not merged deeper).
-    A cycle raises ``ValueError``; an unknown template name raises ``KeyError``.
+    A cycle raises ``ValueError``; an unknown template name raises ``KeyError``; a non-string ``extends`` raises ``TypeError``.
 
     Example YAML
     ------------
@@ -181,6 +187,9 @@ class PanelLoaderExt(PanelLoader):
       menu_btn:
         size: [960, 96]
         nine_slice: 8
+      menu_btn_red:
+        extends: menu_btn        # chained: also inherits size + nine_slice
+        asset: red_button
 
     panels:
       main_menu:
@@ -190,11 +199,6 @@ class PanelLoaderExt(PanelLoader):
             position: [CENTER, 300]  # own keys override / extend the template
             asset: btn_play
             hover: btn_play_hover
-
-    object_templates:
-      menu_btn_red:
-        extends: menu_btn        # chained: also inherits size + nine_slice
-        asset: red_button
     """
 
     @override

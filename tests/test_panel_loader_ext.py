@@ -212,6 +212,37 @@ def test_extends_self_cycle_raises_valueerror(loader, tmp_path):
         loader.load(path)
 
 
+def test_extends_non_string_base_raises_typeerror_naming_the_object(loader, tmp_path):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {x: 1}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      play: {extends: [a]}\n",
+    )
+    with pytest.raises(TypeError, match="Object 'play'"):
+        loader.load(path)
+
+
+def test_extends_non_string_template_base_raises_typeerror_naming_the_template(
+    loader, tmp_path
+):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {extends: [b]}\n"
+        "  b: {x: 1}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      play: {extends: a}\n",
+    )
+    with pytest.raises(TypeError, match="Template 'a'"):
+        loader.load(path)
+
+
 def test_extends_unknown_template_further_up_the_chain_raises_keyerror(
     loader, tmp_path
 ):
