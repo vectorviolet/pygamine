@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import platform
 import socket
 import sys
+import types
 
 # Several modules call pygame.init() (e.g. SpatialGrid's Rect-based tests
 # construct pygame objects); the dummy SDL video driver lets that run headless
@@ -54,3 +56,59 @@ def free_port() -> int:
     port = sock.getsockname()[1]
     sock.close()
     return port
+
+
+class FakeDocument:
+    """The page's `document`: fullscreen, visibility and focus."""
+
+    def __init__(self) -> None:
+        self.fullscreenElement: object | None = None
+        self.enter_calls = 0
+        self.exit_calls = 0
+        self.documentElement = self
+        self.hidden = False
+        self.focused = True
+
+    def hasFocus(self) -> bool:  # noqa: N802
+        return self.focused
+
+    def requestFullscreen(self) -> None:  # noqa: N802
+        self.enter_calls += 1
+        self.fullscreenElement = object()
+
+    def exitFullscreen(self) -> None:  # noqa: N802
+        self.exit_calls += 1
+        self.fullscreenElement = None
+
+
+class FakeWindow:
+    """pygbag's `platform.window`, recording what the game asks of the page."""
+
+    def __init__(self) -> None:
+        self.document = FakeDocument()
+        self.opened: list[tuple[str, str]] = []
+        self.evals: list[str] = []
+
+    def eval(self, script: str) -> None:
+        # Stands in for the page script: it creates the latch the game polls,
+        # once (the real script is guarded the same way).
+        self.evals.append(script)
+        if not hasattr(self, "pygamineFocus"):
+            self.pygamineFocus = types.SimpleNamespace(lost=False)
+
+    def lose_focus(self, *, back: bool = False) -> None:
+        """What the page script records when the tab hides or the window blurs."""
+        self.pygamineFocus.lost = True
+        self.document.focused = back
+
+    def open(self, url: str, target: str) -> None:
+        self.opened.append((url, target))
+
+
+@pytest.fixture
+def browser(monkeypatch: pytest.MonkeyPatch) -> FakeWindow:
+    """The page, with the process pretending to run in it."""
+    window = FakeWindow()
+    monkeypatch.setattr(platform, "window", window, raising=False)
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    return window

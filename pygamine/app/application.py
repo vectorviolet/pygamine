@@ -16,6 +16,7 @@ from pygamine.app.display import (
 )
 from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
+from pygamine import web
 
 _T = TypeVar("_T")
 
@@ -203,7 +204,10 @@ class Application:
     def _is_fullscreen(self) -> bool:
         """True only for exclusive FULLSCREEN -- kept as a read-only alias
         for existing callers that only care about the
-        fullscreen/not-fullscreen distinction."""
+        fullscreen/not-fullscreen distinction. On the web it is the
+        browser's fullscreen state (see pygamine.web)."""
+        if web.is_web():
+            return web.is_fullscreen()
         return self.display.is_fullscreen
 
     def set_window_mode(self, mode: WindowMode) -> None:
@@ -212,7 +216,12 @@ class Application:
 
     def cycle_window_mode(self, step: int = 1) -> None:
         """Advance through WINDOW_MODES by `step` (wraps around) and apply
-        the result. F11 calls this with the default step."""
+        the result. F11 calls this with the default step. The browser has no
+        window modes, so on the web this toggles the page's fullscreen instead
+        and `step` is ignored."""
+        if web.is_web():
+            web.toggle_fullscreen()
+            return
         self.display.cycle_window_mode(step)
 
     def set_render_scale(self, scale: float) -> None:

@@ -1463,3 +1463,28 @@ def test_run_async_shows_the_splash_first():
 
     assert order == ["splash"]
     assert app.calls[-1] == "present"
+
+
+# ── web build: F11 toggles the browser's fullscreen ────────────────────────
+
+
+def test_f11_on_the_web_toggles_browser_fullscreen_not_window_modes(browser):
+    app = _TrackedApp()
+    mode = app.window_mode
+    f11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
+    assert not app._is_fullscreen
+    app._handle_core_event(f11)
+    assert browser.document.enter_calls == 1
+    assert app._is_fullscreen  # the browser's state, not the display's
+    app._handle_core_event(f11)
+    assert browser.document.exit_calls == 1
+    assert not app._is_fullscreen
+    assert app.window_mode == mode
+
+
+def test_cycle_window_mode_on_desktop_never_touches_the_page(monkeypatch):
+    app = _TrackedApp()
+    calls = []
+    monkeypatch.setattr(app.display, "cycle_window_mode", calls.append)
+    app.cycle_window_mode(2)
+    assert calls == [2]
