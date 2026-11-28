@@ -18,6 +18,12 @@ from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
 from pygamine.app.mode_label import ModeLabel
+from pygamine.app.notice import (
+    PRIVATE_WINDOW_KEY,
+    PRIVATE_WINDOW_TEXT,
+    BottomSlot,
+    Notice,
+)
 
 _T = TypeVar("_T")
 
@@ -83,6 +89,7 @@ class Application:
         mouse=None,
         render_scale: float = 1.0,
         fixed_aspect: bool = False,
+        private_window_notice: bool = True,
     ) -> None:
         self._is_running = False
         self._fps = fps
@@ -107,7 +114,16 @@ class Application:
         # on_canvas_resized(), where a subclass may already read window_mode.
         # Names the new window mode after F11; see ModeLabel for turning it off
         # (`mode_label.enabled = False`) or restyling it (`mode_label.style`).
-        self.mode_label = ModeLabel()
+        # Both show in one bottom-center slot (the newest wins); restyle the
+        # pill for both with `notice_slot.style`. See pygamine.app.notice.
+        self.notice_slot = BottomSlot()
+        self.mode_label = ModeLabel(slot=self.notice_slot)
+        # `notice.show(key, fallback)` shows a short localized message.
+        self.notice = Notice(self.notice_slot)
+        # Web only, `private_window_notice=False` turns it off: the first frame
+        # shows it (the game's language files are loaded by then), once per
+        # page load even if a second Application is created.
+        self._private_window_notice_due = private_window_notice and web.is_web()
         # Web only: the fullscreen state asked for and not yet settled by the
         # browser (None while nothing is pending), when it was asked (ms), and
         # whether the F11 handler wants the label when it settles.
@@ -431,6 +447,9 @@ class Application:
     def _frame(self) -> None:
         """One iteration of the main loop, shared by `run()` and `run_async()`."""
         self.clock.tick(self._fps)
+        if self._private_window_notice_due:
+            self._private_window_notice_due = False
+            self._show_private_window_notice()
         self._listen_inputs()
         self._handle_events()
         self.update()
@@ -439,8 +458,14 @@ class Application:
         if self._is_in_debug_mode:
             self.draw_debug()
         self._poll_web_fullscreen()
-        self.mode_label.draw(self.window)  # last: on top of everything
+        self.notice_slot.draw(self.window)  # last: on top of everything
         self._present()
+
+    def _show_private_window_notice(self) -> None:
+        if web.private_window_notice_shown():
+            return
+        web.mark_private_window_notice_shown()
+        self.notice.show(PRIVATE_WINDOW_KEY, PRIVATE_WINDOW_TEXT)
 
     def _present(self) -> None:
         self.display.present()
