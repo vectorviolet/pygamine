@@ -17,6 +17,7 @@ from pygamine.app.display import (
 from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
+from pygamine.app.mode_label import ModeLabel
 
 _T = TypeVar("_T")
 
@@ -120,6 +121,9 @@ class Application:
         self.set_fullscreen()  # sets display_surface and rebuilds self.window to match it (scaled by render_scale)
         self.center_window()
         self.clock = pygame.time.Clock()
+        # Names the new window mode after F11; see ModeLabel for turning it off
+        # (`mode_label.enabled = False`) or restyling it (`mode_label.style`).
+        self.mode_label = ModeLabel()
 
     @staticmethod
     def init_pygame() -> None:
@@ -223,11 +227,15 @@ class Application:
         """Advance through WINDOW_MODES by `step` (wraps around) and apply
         the result. F11 calls this with the default step. The browser has no
         window modes, so on the web this toggles the page's fullscreen instead
-        and `step` is ignored."""
+        and `step` is ignored. Afterwards `mode_label` shows the new mode."""
         if web.is_web():
+            # The browser applies fullscreen later, so name the opposite of now.
+            entering = not web.is_fullscreen()
             web.toggle_fullscreen()
+            self.mode_label.show("fullscreen" if entering else "windowed")
             return
         self.display.cycle_window_mode(step)
+        self.mode_label.show(self.display.window_mode)
 
     def set_render_scale(self, scale: float) -> None:
         """Change the internal render resolution relative to the real
@@ -327,6 +335,7 @@ class Application:
         self.draw_mouse()
         if self._is_in_debug_mode:
             self.draw_debug()
+        self.mode_label.draw(self.window)  # last: on top of everything
         self._present()
 
     def _present(self) -> None:
