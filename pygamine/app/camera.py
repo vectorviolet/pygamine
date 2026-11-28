@@ -55,7 +55,8 @@ class Camera:
         self._map_height = map_height or rect.height
 
         self._edge_scroll_zone = edge_scroll_zone
-        self._speed: float = speed
+        self._speed = 0.0
+        self.speed = speed
         self._zoom_step = zoom_step
         self._zoom_min = zoom_min
         self._zoom_max = zoom_max
@@ -87,7 +88,7 @@ class Camera:
 
     @speed.setter
     def speed(self, value: float) -> None:
-        if value < 0:
+        if not value >= 0:
             raise ValueError(f"speed must not be negative, got {value}")
         self._speed = value
 
@@ -102,8 +103,7 @@ class Camera:
     def drag_pan_enabled(self, value: bool) -> None:
         self._drag_pan_enabled = bool(value)
         if not self._drag_pan_enabled:
-            self._right_press_pos = None
-            self._drag_last_pos = None
+            self._end_drag()
 
     @property
     def drag_pan_sensitivity(self) -> float:
@@ -114,7 +114,7 @@ class Camera:
 
     @drag_pan_sensitivity.setter
     def drag_pan_sensitivity(self, value: float) -> None:
-        if value <= 0:
+        if not value > 0:
             raise ValueError(f"drag_pan_sensitivity must be positive, got {value}")
         self._drag_sensitivity = value
 
@@ -165,21 +165,19 @@ class Camera:
         """Zoom on the mouse wheel over the viewport; with drag panning on,
         pan while the right button is held and dragged. `mouse_pos` is the
         cursor in screen coordinates. A drag starts once the cursor is
-        DRAG_THRESHOLD px (straight-line) or more from where the button went down (inside
-        the viewport) and follows the cursor from that press point."""
+        DRAG_THRESHOLD px (straight-line) or more from where the button went
+        down (inside the viewport) and follows the cursor from that press
+        point.
+
+        If the right-button release never reaches this method (a panel
+        swallowed it, the cursor was released outside the window, focus was
+        lost), the press or drag ends on the next mouse motion that reports
+        the button up, or on window focus loss. Such an implicit end leaves
+        `last_right_release_was_drag` unchanged."""
         if event.type == pygame.MOUSEWHEEL and self._inside_viewport(mouse_pos):
             self._zoom_at(mouse_pos, self.scale * (1.0 + self._zoom_step * event.y))
-        elif event.type == pygame.MOUSEBUTTONUP and event.button == 3:
-            self._last_release_was_drag = self.is_dragging
-            self._right_press_pos = None
-            self._drag_last_pos = None
-        elif not self._drag_pan_enabled:
-            return
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
-            if self._inside_viewport(mouse_pos):
-                self._right_press_pos = (mouse_pos[0], mouse_pos[1])
-        elif event.type == pygame.MOUSEMOTION:
-            self._drag_to(mouse_pos)
+        else:
+            self._handle_drag_event(event, mouse_pos)
 
     def center_on(self, world_pos) -> None:
         """Scroll so `world_pos` sits at the viewport centre, as far as the
@@ -192,7 +190,7 @@ class Camera:
         """Edge-scroll by `speed` px per frame. `frames` is how many frames'
         worth of motion this call covers -- pass elapsed_ms / frame_ms to
         keep the scroll rate independent of the actual frame rate."""
-        if not self._edge_scroll_enabled:
+        if not self._edge_scroll_enabled or self.is_dragging:
             return
         if not self.scroll_rect.collidepoint(mouse_pos):
             return
@@ -203,6 +201,34 @@ class Camera:
             self._clamp_offset()
 
     # ── internals ─────────────────────────────────────────────────────────────
+
+    def _handle_drag_event(self, event, mouse_pos) -> None:
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 3:
+            self._last_release_was_drag = self.is_dragging
+            self._end_drag()
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            self._end_drag()
+        elif not self._drag_pan_enabled:
+            return
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            self._end_drag()
+            if self._inside_viewport(mouse_pos):
+                self._right_press_pos = (mouse_pos[0], mouse_pos[1])
+        elif event.type == pygame.MOUSEMOTION:
+            if not self._right_button_held(event):
+                self._end_drag()
+            self._drag_to(mouse_pos)
+
+    @staticmethod
+    def _right_button_held(event) -> bool:
+        buttons = getattr(event, "buttons", None)
+        if buttons is None:
+            buttons = pygame.mouse.get_pressed()
+        return bool(buttons[2])
+
+    def _end_drag(self) -> None:
+        self._right_press_pos = None
+        self._drag_last_pos = None
 
     def _drag_to(self, pos) -> None:
         if self._drag_last_pos is None:

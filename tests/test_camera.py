@@ -468,8 +468,8 @@ def _up(button: int = 3) -> pygame.event.Event:
     return pygame.event.Event(pygame.MOUSEBUTTONUP, button=button)
 
 
-def _move() -> pygame.event.Event:
-    return pygame.event.Event(pygame.MOUSEMOTION)
+def _move(buttons=(0, 0, 1)) -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEMOTION, buttons=buttons)
 
 
 def _press_and_move(cam: Camera, start, end) -> None:
@@ -602,3 +602,82 @@ def test_non_positive_sensitivity_is_rejected_and_keeps_old_value(camera):
     with pytest.raises(ValueError):
         camera.drag_pan_sensitivity = 0
     assert camera.drag_pan_sensitivity == 1.0
+
+
+# ── stuck-drag recovery, edge scroll during a drag, validation ────────────
+
+
+def test_motion_with_right_button_up_ends_a_stuck_drag(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    assert pan_camera.is_dragging is True
+    offset = pan_camera._offset.x
+    # The release never arrived; the next motion reports the button up.
+    pan_camera.handle_event(_move(buttons=(0, 0, 0)), (500, 300))
+    assert pan_camera.is_dragging is False
+    assert pan_camera._offset.x == offset
+    pan_camera.handle_event(_move(), (600, 300))
+    assert pan_camera._offset.x == offset
+
+
+def test_stuck_press_before_the_threshold_is_also_dropped(pan_camera):
+    pan_camera.handle_event(_down(), (400, 300))
+    pan_camera.handle_event(_move(buttons=(0, 0, 0)), (402, 300))
+    pan_camera.handle_event(_move(), (450, 300))
+    assert pan_camera.is_dragging is False
+
+
+def test_implicit_end_leaves_the_release_flag_unchanged(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(_move(buttons=(0, 0, 0)), (500, 300))
+    assert pan_camera.last_right_release_was_drag is False
+
+
+def test_motion_without_buttons_attribute_uses_the_mouse_state(pan_camera, monkeypatch):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    monkeypatch.setattr(pygame.mouse, "get_pressed", lambda: (False, False, False))
+    pan_camera.handle_event(pygame.event.Event(pygame.MOUSEMOTION), (500, 300))
+    assert pan_camera.is_dragging is False
+    pan_camera.handle_event(_down(), (500, 300))
+    monkeypatch.setattr(pygame.mouse, "get_pressed", lambda: (False, False, True))
+    pan_camera.handle_event(pygame.event.Event(pygame.MOUSEMOTION), (520, 300))
+    assert pan_camera.is_dragging is True
+
+
+def test_right_press_outside_the_viewport_clears_a_stale_drag(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(_down(), (900, 300))
+    assert pan_camera.is_dragging is False
+    offset = pan_camera._offset.x
+    pan_camera.handle_event(_move(), (850, 300))
+    assert pan_camera._offset.x == offset
+
+
+def test_window_focus_loss_ends_a_drag(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    pan_camera.handle_event(pygame.event.Event(pygame.WINDOWFOCUSLOST), (450, 300))
+    assert pan_camera.is_dragging is False
+    pan_camera.handle_event(_move(), (500, 300))
+    assert pan_camera.is_dragging is False
+
+
+def test_edge_scroll_is_suspended_while_dragging(pan_camera):
+    _press_and_move(pan_camera, (400, 300), (450, 300))
+    offset = pan_camera._offset.x
+    pan_camera.update_with_mouse((799, 300))
+    assert pan_camera._offset.x == offset
+    pan_camera.handle_event(_up(), (799, 300))
+    pan_camera.update_with_mouse((799, 300))
+    assert pan_camera._offset.x == offset - CAMERA_SPEED
+
+
+@pytest.mark.parametrize("bad", [-1, float("nan")])
+def test_constructor_speed_is_validated(bad):
+    with pytest.raises(ValueError):
+        Camera(pygame.Rect(0, 0, 800, 600), speed=bad)
+
+
+def test_nan_values_are_rejected_by_setters(camera):
+    with pytest.raises(ValueError):
+        camera.speed = float("nan")
+    with pytest.raises(ValueError):
+        camera.drag_pan_sensitivity = float("nan")
