@@ -27,6 +27,22 @@ def is_web() -> bool:
     return sys.platform == "emscripten"
 
 
+# Whether the page's private-window notice was shown already: one per page
+# load, however many Applications are created in it.
+_private_window_notice_shown = False
+
+
+def private_window_notice_shown() -> bool:
+    """True once `mark_private_window_notice_shown()` ran in this page load."""
+    return _private_window_notice_shown
+
+
+def mark_private_window_notice_shown() -> None:
+    """Records that the private-window notice was shown (once per page load)."""
+    global _private_window_notice_shown
+    _private_window_notice_shown = True
+
+
 def _window() -> Any:
     """pygbag's `platform.window`: the browser's JavaScript `window`."""
     import platform

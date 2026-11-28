@@ -1,6 +1,6 @@
-# 0006. Web helpers, browser fullscreen and the F11 label
+# 0006. Web helpers, browser fullscreen, the F11 label and the shared notice
 
-Status: accepted (owner, 2026-11-20: hunted ships its local copy first, then moves over; 2026-11-28: the F11 label). Issue: #58.
+Status: accepted (owner, 2026-11-20: hunted ships its local copy first, then moves over; 2026-11-28: the F11 label, the shared notice). Issues: #58, #63.
 
 ## Context
 
@@ -57,6 +57,28 @@ in it.
   whitelist them) with an English fallback, so a game needs no language-file change. Off with
   `mode_label.enabled = False`; restyled by assigning a new frozen `ModeLabelStyle`. The pill is
   rendered once per `show()`; a frame only sets its alpha and blits.
+- **The shared notice (#63):** the label's pill became one bottom-center slot (`BottomSlot` in
+  `pygamine/app/notice.py`, `Application.notice_slot`) that the F11 label and notices share; the
+  newest wins, so a new notice or F11 label replaces what is showing at once. Not top center:
+  Chrome's own fullscreen notification sits there. `app.notice.show(key, fallback, *, hold_ms=6000)`
+  takes the text from localization (English `fallback` when the game has no key), wraps it to at
+  most two lines, holds it 6 s and fades it 0.5 s, on real time, drawn last, so it shows while
+  paused; the pill is rendered once per show. `ModeLabel`, `ModeLabelStyle` (now a `PillStyle`
+  plus its timing) and `mode_label` keep their names and behavior. Restyling the shared look:
+  assign a `PillStyle` to `notice_slot.style`.
+- **The private-window notice:** on the web the first frame shows `notice.private_window`
+  ("Progress is saved in this browser. Private windows don't keep it."), once per page load
+  (`web.private_window_notice_shown()`), always, because a private window can't be detected: highrise's
+  measurements (Chrome 158 on Windows, normal profile vs `--incognito` vs an off-the-record
+  context; [devlog](https://github.com/vectorviolet/highrise/blob/main/docs/devlog/2026-11-28-private-window-hint.md),
+  PR 111) show the same `estimate().quota` (10 GiB), the same heap limit, and working OPFS,
+  `webkitRequestFileSystem`, IndexedDB and `storage.persisted()` (false) in all three, so the old
+  "tiny incognito quota" trick no longer works. Firefox and Safari were not measured.
+  `Application(private_window_notice=False)` turns it off. Engine keys: `Notice.TEXT_KEYS`.
+  Newest wins applies to it too: an F11 label (or a game notice) within its first 6 s replaces
+  it. Accepted by the owner's rule, not a bug.
+
+![A two-line notice](../img/notice-two-lines.png)
 
 ## Rejected
 
@@ -65,3 +87,6 @@ in it.
   or settings row would flicker or lie.
 - Reusing the games' existing keys (`display_settings.modes.*`, `window_mode_*`): they differ
   per game and are uppercase.
+- Detecting a private window and warning only then: not possible (see the measurements above).
+- A second pill for notices: two messages could overlap or stack; one slot where the newest wins
+  keeps one message on screen.
