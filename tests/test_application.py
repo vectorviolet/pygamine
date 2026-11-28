@@ -11,12 +11,15 @@ would tear down the shared pygame session for every later test in the suite.
 from __future__ import annotations
 
 import os
+import platform
 import sys
 
 import pygame
 import pytest
 
 from pygamine.app.application import WINDOW_MARGIN, Application, fit_rect
+from conftest import FakeWindow
+from pygamine import web
 from pygamine.app.mouse import Mouse
 
 
@@ -1463,3 +1466,194 @@ def test_run_async_shows_the_splash_first():
 
     assert order == ["splash"]
     assert app.calls[-1] == "present"
+
+
+# ── web build: F11 asks the browser for fullscreen ─────────────────────────
+
+
+F11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
+
+
+def test_f11_on_the_web_reports_the_requested_mode_at_once_and_the_real_one_after(
+    browser,
+):
+    app = _TrackedApp()
+    # The browser's state, not the Display's (which starts as "fullscreen").
+    assert not app._is_fullscreen
+    assert app.window_mode == app._window_mode == "windowed"
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True]
+    assert browser.document.fullscreenElement is None  # the browser is slow
+    assert app._is_fullscreen  # but the requested mode is already reported
+    assert app.window_mode == app._window_mode == "fullscreen"
+    browser.settle()
+    app._frame()
+    assert app._is_fullscreen and app.window_mode == "fullscreen"
+    app._handle_core_event(F11)
+    assert app.window_mode == "windowed"
+    browser.settle()
+    app._frame()
+    assert browser.fullscreen_requests == [True, False]
+    assert app.window_mode == "windowed"
+
+
+def test_a_second_f11_while_the_first_is_pending_sends_no_second_request(browser):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True]
+    assert app.window_mode == "fullscreen"
+
+
+def test_a_refused_fullscreen_request_leaves_the_mode_and_allows_another_try(browser):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    browser.reject()
+    app._frame()
+    assert app.window_mode == "windowed" and not app._is_fullscreen
+    assert app.mode_label.opacity() == 0  # nothing happened, nothing is shown
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True, True]
+
+
+def test_cycle_window_mode_on_desktop_never_touches_the_page(monkeypatch):
+    window = FakeWindow()
+    monkeypatch.setattr(platform, "window", window, raising=False)  # desktop platform
+    app = _TrackedApp()
+    calls = []
+    monkeypatch.setattr(app.display, "cycle_window_mode", calls.append)
+    app.cycle_window_mode(2)
+    assert calls == [2]
+    assert window.fullscreen_requests == [] and window.evals == []
+    assert window.document.enter_calls == window.document.exit_calls == 0
+
+
+@pytest.fixture
+def ticks(monkeypatch):
+    now = {"ms": 5000}
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: now["ms"])
+    return now
+
+
+def test_the_web_page_script_is_installed_at_startup_not_on_the_first_f11(browser):
+    _TrackedApp()
+    assert any("pygamineFullscreen" in script for script in browser.evals)
+    assert browser.fullscreen_requests == []  # startup asks the browser for nothing
+
+
+def test_a_stale_refusal_does_not_cancel_a_later_f11(browser):
+    app = _TrackedApp()
+    web.set_fullscreen(True)  # a game's own button, refused
+    browser.reject()
+    app._handle_core_event(F11)
+    browser.settle()
+    app._frame()
+    assert app.window_mode == "fullscreen"
+    assert app.mode_label.text == "Fullscreen" and app.mode_label.opacity() == 255
+
+
+def test_a_request_never_sticks_when_the_browser_leaves_fullscreen_again(browser):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    browser.settle()
+    browser.leave_fullscreen()  # a tab switch before the game ran a frame
+    app._frame()
+    assert app.window_mode == "windowed"
+    assert app.mode_label.opacity() == 0  # the browser is not in the new mode
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True, True]  # F11 works again
+
+
+def test_a_request_the_browser_never_answers_times_out(browser, ticks):
+    app = _TrackedApp()
+    app._handle_core_event(F11)
+    ticks["ms"] += 1999
+    app._frame()
+    assert app.window_mode == "fullscreen"  # still pending
+    ticks["ms"] += 1
+    app._frame()
+    assert app.window_mode == "windowed"  # the browser's real state again
+    app._handle_core_event(F11)
+    assert browser.fullscreen_requests == [True, True]
+
+
+def test_the_web_label_is_for_f11_not_for_other_requests(browser):
+    app = _TrackedApp()
+    app.cycle_window_mode()  # a settings row
+    browser.settle()
+    app._frame()
+    assert app.window_mode == "fullscreen"
+    assert app.mode_label.opacity() == 0
+    app._handle_core_event(F11)  # now F11
+    browser.settle()
+    app._frame()
+    assert app.mode_label.text == "Windowed" and app.mode_label.opacity() == 255
+
+
+def test_a_second_f11_during_a_settings_request_shows_no_label(browser):
+    app = _TrackedApp()
+    app.cycle_window_mode()
+    app._handle_core_event(F11)  # ignored: one request at a time
+    browser.settle()
+    app._frame()
+    assert browser.fullscreen_requests == [True]
+    assert app.mode_label.opacity() == 0
+
+
+def test_set_window_mode_on_the_web_uses_the_same_request_path(browser):
+    app = _TrackedApp()
+    app.set_window_mode("fullscreen")
+    assert app.window_mode == "fullscreen" and browser.fullscreen_requests == [True]
+    browser.settle()
+    app._frame()
+    app.set_windowed()
+    assert app.window_mode == "windowed" and browser.fullscreen_requests == [
+        True,
+        False,
+    ]
+    browser.settle()
+    app._frame()
+    app.set_fullscreen()
+    assert browser.fullscreen_requests == [True, False, True]
+
+
+def test_borderless_is_not_available_on_the_web(browser):
+    app = _TrackedApp()
+    with pytest.raises(ValueError, match="browser"):
+        app.set_window_mode("borderless")
+    with pytest.raises(ValueError, match="browser"):
+        app.set_borderless_fullscreen()
+    with pytest.raises(ValueError, match="browser"):
+        app.set_window_mode("bogus")
+    assert browser.fullscreen_requests == []
+
+
+def test_restore_and_reset_window_settings_do_nothing_on_the_web(browser):
+    app = _TrackedApp()
+    app.restore_window_settings(
+        {"window_mode": "fullscreen", "window_size": [800, 600]}
+    )
+    app.reset_window_settings()
+    assert browser.fullscreen_requests == []
+    assert app.window_settings()["window_mode"] == "windowed"
+
+
+def test_a_subclass_can_read_window_mode_while_the_app_is_being_built(browser):
+    seen = []
+
+    class Reader(_TrackedApp):
+        def on_canvas_resized(self, new_size):
+            seen.append((self.window_mode, self._is_fullscreen))
+
+    Reader()
+    assert seen  # the first set_fullscreen() ran the hook without an error
+
+
+def test_f11_names_no_mode_on_desktop_when_the_override_changed_nothing():
+    class Stuck(_TrackedApp):
+        def cycle_window_mode(self, step=1):
+            pass  # an override that skips super()
+
+    app = Stuck()
+    app._handle_core_event(F11)
+    assert app.mode_label.opacity() == 0
