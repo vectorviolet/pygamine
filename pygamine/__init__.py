@@ -142,6 +142,11 @@ if TYPE_CHECKING:
         user_data_dir as user_data_dir,
         packaged_data_dir as packaged_data_dir,
     )
+    from pygamine.assets.version import game_version as game_version
+    from pygamine.app.version_label import (
+        VersionLabel as VersionLabel,
+        VersionLabelStyle as VersionLabelStyle,
+    )
 
     # Networking
     from pygamine.net.protocol import (
@@ -242,6 +247,9 @@ _EXPORTS: dict[str, str] = {
     "resource_path": "pygamine.assets.paths",
     "user_data_dir": "pygamine.assets.paths",
     "packaged_data_dir": "pygamine.assets.paths",
+    "game_version": "pygamine.assets.version",
+    "VersionLabel": "pygamine.app.version_label",
+    "VersionLabelStyle": "pygamine.app.version_label",
     # Networking
     "Protocol": "pygamine.net.protocol",
     "ProtocolError": "pygamine.net.protocol",

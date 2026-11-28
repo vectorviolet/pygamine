@@ -30,7 +30,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def _is_packaged() -> bool:
+def is_packaged() -> bool:
     """Whether this process runs from a PyInstaller bundle (``sys._MEIPASS`` is set).
 
     The one packaged test: :func:`resource_root` and :func:`packaged_data_dir`
@@ -45,7 +45,7 @@ def resource_root() -> Path:
     Frozen: the PyInstaller extraction dir. From source: the project root,
     walked up from ``src/pygamine/pygamine/assets/paths.py``.
     """
-    if _is_packaged():
+    if is_packaged():
         return Path(getattr(sys, "_MEIPASS"))
     return Path(__file__).resolve().parents[4]
 
@@ -142,7 +142,7 @@ def user_data_dir(game: str, *, vendor: str = "VectorViolet") -> Path:
         base = _data_home()
     except RuntimeError:  # Path.home() can't work out the home folder
         fallback = Path("userdata") / game
-        if _is_packaged():
+        if is_packaged():
             fallback = _packaged_fallback_root() / fallback
         logger.warning(
             "Could not determine the home folder; using %s",
@@ -179,6 +179,6 @@ def packaged_data_dir(
     _check_name("game", game)
     _check_name("sub", sub)
     _check_name("vendor", vendor)
-    if sys.platform == "emscripten" or not _is_packaged():
+    if sys.platform == "emscripten" or not is_packaged():
         return None
     return user_data_dir(game, vendor=vendor) / sub

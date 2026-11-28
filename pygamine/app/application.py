@@ -18,6 +18,7 @@ from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
 from pygamine.app.mode_label import ModeLabel
+from pygamine.app.version_label import VersionLabel
 from pygamine.app.notice import (
     PRIVATE_WINDOW_KEY,
     PRIVATE_WINDOW_TEXT,
@@ -120,6 +121,9 @@ class Application:
         self.mode_label = ModeLabel(slot=self.notice_slot)
         # `notice.show(key, fallback)` shows a short localized message.
         self.notice = Notice(self.notice_slot)
+        # The bottom-right version label: off until a game enables it, and it
+        # draws only where the game calls `version_label.draw()` (its menus).
+        self.version_label = VersionLabel()
         # Web only, `private_window_notice=False` turns it off: the first frame
         # shows it (the game's language files are loaded by then), once per
         # page load even if a second Application is created.
