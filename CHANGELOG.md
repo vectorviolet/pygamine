@@ -23,7 +23,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Fixed
 
-- `PanelLoaderExt` resolves `object_templates` chains of any depth: a template that itself has `extends: other` now keeps `other`'s keys (grandparent -> parent -> object, each level's keys winning, merged one level at a time as before). Before, the object's `extends` replaced the template's, so the grandparent's keys were silently dropped (highrise's red and green menu buttons lost their hover image). A cycle raises `ValueError` naming the chain; an unknown template anywhere in a chain raises `KeyError` as before (#46, [PR](https://github.com/vectorviolet/pygamine/pull/PRNUM)).
+- `PanelLoaderExt` resolves `object_templates` chains of any depth: a template that itself has `extends: other` now keeps `other`'s keys (grandparent -> parent -> object, each level's keys winning, merged one level at a time as before). Before, the object's `extends` replaced the template's, so the grandparent's keys were silently dropped (highrise's red and green menu buttons lost their hover image). A cycle raises `ValueError` naming the chain; an unknown template anywhere in a chain raises `KeyError` as before (#46, [PR 61](https://github.com/vectorviolet/pygamine/pull/61)).
 
 ## [1.0.0] — 2026-11-11
 
