@@ -101,11 +101,14 @@ class FakeWindow:
         if "pygamineFocus" in script and not hasattr(self, "pygamineFocus"):
             self.pygamineFocus = types.SimpleNamespace(lost=False)
         if "pygamineFullscreen" in script and not hasattr(self, "pygamineFullscreen"):
-            self.pygamineFullscreen = types.SimpleNamespace(failed=False)
+            self.pygamineFullscreen = types.SimpleNamespace(failed=False, changed=False)
+            self.pygamineSetFullscreen = self._set_fullscreen
 
-    def pygamineSetFullscreen(self, on: bool) -> None:  # noqa: N802
-        """The page script's function: requests the state; applies it later."""
-        assert hasattr(self, "pygamineFullscreen"), "the page script did not run"
+    def _set_fullscreen(self, on: bool) -> None:
+        """The page script's function: starts a clean request; the browser
+        applies it later."""
+        self.pygamineFullscreen.failed = False
+        self.pygamineFullscreen.changed = False
         self.fullscreen_requests.append(on)
         if on != (self.document.fullscreenElement is not None):
             self._queued.append(on)
@@ -117,7 +120,13 @@ class FakeWindow:
                 self.document.requestFullscreen()
             else:
                 self.document.exitFullscreen()
+            self.pygamineFullscreen.changed = True  # the fullscreenchange event
         self._queued.clear()
+
+    def leave_fullscreen(self) -> None:
+        """The browser leaves fullscreen on its own (Esc, a tab switch)."""
+        self.document.exitFullscreen()
+        self.pygamineFullscreen.changed = True
 
     def reject(self) -> None:
         """The browser refuses the pending request (a rejected Promise)."""

@@ -10,7 +10,9 @@ fullscreen (`set_fullscreen()`) instead of cycling window modes.
 Fullscreen is asynchronous in a browser: `set_fullscreen()` only *requests* it,
 and `is_fullscreen()` turns true (or never does, if the browser refuses) a
 frame or more later. `Application` keeps the requested state until
-`is_fullscreen()` confirms it or `take_fullscreen_failure()` reports a refusal.
+`is_fullscreen()` confirms it, `take_fullscreen_change()` reports that the browser
+changed state, or `take_fullscreen_failure()` reports a refusal. Call
+`watch_fullscreen()` once at startup (`Application` does) before any of these.
 """
 
 from __future__ import annotations
@@ -47,15 +49,22 @@ def is_fullscreen() -> bool:
 # The page script for fullscreen. A page script (not Python calling the DOM
 # directly) so that a refused request, which the browser reports as a rejected
 # Promise, is caught in the page (no unhandled rejection) and recorded for
-# `take_fullscreen_failure()`. It also stops the browser's own F11 handling
-# (`preventDefault` on the keydown, in the capture phase; the game still sees
-# the key): without it F11 would toggle the browser's native fullscreen behind
-# the game's back, and the game's idea of the state would go out of sync.
+# `take_fullscreen_failure()`, and so that `fullscreenchange` is latched even in
+# frames the game does not run (a hidden tab). It also stops the browser's own F11
+# handling (`preventDefault` on the keydown, in the capture phase; the game still
+# sees the key): without it F11 would toggle the browser's native fullscreen
+# behind the game's back, and the game's idea of the state would go out of sync.
+# It must be installed before the first F11, hence `watch_fullscreen()` at startup.
 _FULLSCREEN_JS = """
 if (!window.pygamineFullscreen) {
-  window.pygamineFullscreen = {failed: false};
+  window.pygamineFullscreen = {failed: false, changed: false};
+  document.addEventListener("fullscreenchange", function () {
+    window.pygamineFullscreen.changed = true;
+  });
   window.pygamineSetFullscreen = function (on) {
     var failed = function () { window.pygamineFullscreen.failed = true; };
+    window.pygamineFullscreen.failed = false;
+    window.pygamineFullscreen.changed = false;
     try {
       var result = null;
       if (on && !document.fullscreenElement) {
@@ -73,14 +82,25 @@ if (!window.pygamineFullscreen) {
 """
 
 
+def watch_fullscreen() -> None:
+    """Installs the fullscreen page script (once; repeated calls change
+    nothing): it blocks the browser's own F11 handling, catches refused
+    requests and latches fullscreen changes. Run it at startup, before the
+    first key press, or the first F11 would reach the browser too."""
+    _window().eval(_FULLSCREEN_JS)
+
+
 def set_fullscreen(on: bool) -> None:
     """Asks the browser to enter (`on`) or leave fullscreen. It is a request:
-    the state changes later, so poll `is_fullscreen()` and
-    `take_fullscreen_failure()`. The browser only allows it from a click or
-    key press (F11 or a button press is one). Asking for the state the page is
-    already in does nothing."""
+    the state changes later, so poll `is_fullscreen()`,
+    `take_fullscreen_change()` and `take_fullscreen_failure()`. Each request
+    starts with both of those cleared. The browser only allows it from a click
+    or key press (F11 or a button press is one). Asking for the state the page
+    is already in does nothing. `watch_fullscreen()` must have run."""
     window = _window()
-    window.eval(_FULLSCREEN_JS)
+    assert hasattr(window, "pygamineSetFullscreen"), (
+        "watch_fullscreen() must run before set_fullscreen()"
+    )
     window.pygamineSetFullscreen(on)
 
 
@@ -95,11 +115,24 @@ def take_fullscreen_failure() -> bool:
     (a rejected Promise, or an exception); clears that record."""
     state = getattr(_window(), "pygamineFullscreen", None)
     assert state is not None, (
-        "set_fullscreen() must run before take_fullscreen_failure()"
+        "watch_fullscreen() must run before take_fullscreen_failure()"
     )
     failed = bool(state.failed)
     state.failed = False
     return failed
+
+
+def take_fullscreen_change() -> bool:
+    """True if the browser's fullscreen state changed (entered or left, for
+    any reason: our request, the Esc key, a tab switch) since the last request
+    or call; clears that record."""
+    state = getattr(_window(), "pygamineFullscreen", None)
+    assert state is not None, (
+        "watch_fullscreen() must run before take_fullscreen_change()"
+    )
+    changed = bool(state.changed)
+    state.changed = False
+    return changed
 
 
 # The page script that watches the browser's focus. It runs in the page (via
