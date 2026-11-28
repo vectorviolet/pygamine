@@ -66,6 +66,15 @@ def test_missing_file_names_it(tmp_path):
         game_version(tmp_path / "nothing.toml")
 
 
+def test_project_that_is_not_a_table_or_a_non_string_version_fail(tmp_path):
+    cases = (("a.toml", "project = 1"), ("b.toml", "[project]\nversion = 1"))
+    for name, text in cases:
+        path = tmp_path / name
+        path.write_text(text)
+        with pytest.raises(RuntimeError, match=name):
+            game_version(path)
+
+
 def test_invalid_toml_and_missing_version_fail(tmp_path):
     bad = tmp_path / "bad.toml"
     bad.write_text("not [toml")
@@ -87,16 +96,10 @@ def label(monkeypatch: pytest.MonkeyPatch) -> VersionLabel:
 
 def lit_bounds(surface: pygame.Surface) -> pygame.Rect | None:
     """The bounding rect of every non-black pixel, or None when all are black."""
-    xs: list[int] = []
-    ys: list[int] = []
-    for x in range(surface.get_width()):
-        for y in range(surface.get_height()):
-            if surface.get_at((x, y))[:3] != (0, 0, 0):
-                xs.append(x)
-                ys.append(y)
-    if not xs:
-        return None
-    return pygame.Rect(min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+    mask = pygame.mask.from_threshold(surface, (0, 0, 0), (1, 1, 1, 255))
+    mask.invert()
+    rects = mask.get_bounding_rects()
+    return rects[0].unionall(rects[1:]) if rects else None
 
 
 def test_off_by_default_and_draws_nothing():
@@ -138,8 +141,9 @@ def test_ui_scale_grows_the_label(label):
 
 
 def test_rejects_a_non_positive_ui_scale(label):
-    with pytest.raises(ValueError):
-        label.ui_scale = 0
+    for bad in (0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            label.ui_scale = bad
     assert label.ui_scale == 1.0
 
 
@@ -175,8 +179,10 @@ def test_restyle_rerenders(label):
     assert label.rect(surface).width > before
 
 
-def test_stays_below_the_notice_pill(label):
-    """At the default scale the label's top is under the bottom-center pill."""
+@pytest.mark.parametrize("ui_scale", [1.0, 1.5, 2.0, 4.0])
+def test_stays_below_the_notice_pill(label, ui_scale):
+    """At every ui_scale the label's top is under the bottom-center pill."""
     surface = pygame.Surface((800, 600))
+    label.ui_scale = ui_scale
     pill_bottom = surface.get_height() - PillStyle().bottom_margin
     assert label.rect(surface).top > pill_bottom

@@ -43,7 +43,8 @@ def read_version(path: Path) -> str:
         raise RuntimeError(
             f"Can't read the game version from {path}: {error}"
         ) from error
-    version = data.get("project", {}).get("version")
+    project = data.get("project")
+    version = project.get("version") if isinstance(project, dict) else None
     if not isinstance(version, str) or not version:
         raise RuntimeError(f"{path} has no [project] version")
     return version

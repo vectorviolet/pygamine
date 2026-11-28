@@ -11,13 +11,15 @@ once, the first time the label is drawn while enabled. The font is rendered at
 its final pixel size on the canvas (no bitmap scaling), so it stays crisp at
 any canvas size. `ui_scale` multiplies the font size and the margin; a game
 sets it to its own UI scale. The label sits in the bottom margin, below the
-bottom-center notice slot's pill (`PillStyle.bottom_margin`), and a game draws
+bottom-center notice slot's pill (`PillStyle.bottom_margin`); at a large
+`ui_scale` the font shrinks until it still fits under the pill, and a game draws
 it before the notice, which `Application` draws last, so a notice is never
 covered by it.
 """
 
 from __future__ import annotations
 
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +28,7 @@ import pygame
 
 from pygamine.assets.version import game_version
 from pygamine.util.blend import alpha_blit_flag
+from pygamine.app.notice import PillStyle
 
 
 @dataclass(frozen=True)
@@ -59,8 +62,8 @@ class VersionLabel:
 
     @ui_scale.setter
     def ui_scale(self, value: float) -> None:
-        if value <= 0:
-            raise ValueError(f"ui_scale must be positive, got {value!r}")
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"ui_scale must be finite and positive, got {value!r}")
         self._ui_scale = value
 
     @property
@@ -70,14 +73,25 @@ class VersionLabel:
             self._text = game_version()
         return self._text
 
+    def _margin(self) -> int:
+        return round(self.style.margin * self._ui_scale)
+
     def _render(self) -> pygame.Surface:
         text = self.text
         source = (text, self.style, self._ui_scale)
         if self._image is None or self._image_source != source:
             style = self.style
             size = max(1, round(style.font_size * self._ui_scale))
-            font = pygame.font.Font(style.font_file, size)
-            image = font.render(text, True, style.color)
+            margin = self._margin()
+            image = pygame.font.Font(style.font_file, size).render(
+                text, True, style.color
+            )
+            # Never taller than the room under the notice pill: shrink the font.
+            while size > 1 and margin + image.get_height() >= PillStyle().bottom_margin:
+                size -= 1
+                image = pygame.font.Font(style.font_file, size).render(
+                    text, True, style.color
+                )
             image.set_alpha(style.opacity)
             self._image = image
             self._image_source = source
@@ -87,7 +101,7 @@ class VersionLabel:
         """Where the label is drawn on `surface` (its bottom-right corner,
         inside the margin)."""
         image = self._render()
-        margin = round(self.style.margin * self._ui_scale)
+        margin = self._margin()
         return image.get_rect(
             bottomright=(surface.get_width() - margin, surface.get_height() - margin)
         )
