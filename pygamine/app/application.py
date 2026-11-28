@@ -192,13 +192,18 @@ class Application:
 
     @property
     def window_mode(self) -> WindowMode:
-        """Current window mode, one of WINDOW_MODES (read-only)."""
+        """Current window mode, one of WINDOW_MODES (read-only). On the web
+        the browser has only two: "fullscreen" while the page is in the
+        browser's fullscreen, else "windowed" (the Display's own mode means
+        nothing there), so a label driven by this agrees with F11."""
+        if web.is_web():
+            return "fullscreen" if web.is_fullscreen() else "windowed"
         return self.display.window_mode
 
     @property
     def _window_mode(self) -> WindowMode:
         """Read-only alias of window_mode, kept for games that read it."""
-        return self.display.window_mode
+        return self.window_mode
 
     @property
     def _is_fullscreen(self) -> bool:

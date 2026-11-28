@@ -78,7 +78,8 @@ def take_focus_loss() -> bool:
     """True if the page lost focus (tab hidden or window blurred) since the
     last call, even if it has the focus again by now; clears that record.
     `watch_focus()` must have run."""
-    state = _window().pygamineFocus
+    state = getattr(_window(), "pygamineFocus", None)
+    assert state is not None, "watch_focus() must run before take_focus_loss()"
     lost = bool(state.lost)
     state.lost = False
     return lost

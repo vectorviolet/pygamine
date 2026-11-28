@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 
+import pytest
+
 from pygamine import web
 
 
@@ -52,3 +54,8 @@ def test_is_page_focused_follows_visibility_and_window_focus(browser):
     browser.document.focused = True
     browser.document.hidden = True
     assert not web.is_page_focused()
+
+
+def test_take_focus_loss_before_watch_focus_names_the_missing_call(browser):
+    with pytest.raises(AssertionError, match=r"watch_focus\(\)"):
+        web.take_focus_loss()

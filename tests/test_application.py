@@ -1470,16 +1470,18 @@ def test_run_async_shows_the_splash_first():
 
 def test_f11_on_the_web_toggles_browser_fullscreen_not_window_modes(browser):
     app = _TrackedApp()
-    mode = app.window_mode
     f11 = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11)
+    # The browser's state, not the Display's (which starts as "fullscreen").
     assert not app._is_fullscreen
+    assert app.window_mode == app._window_mode == "windowed"
     app._handle_core_event(f11)
     assert browser.document.enter_calls == 1
-    assert app._is_fullscreen  # the browser's state, not the display's
+    assert app._is_fullscreen
+    assert app.window_mode == app._window_mode == "fullscreen"
     app._handle_core_event(f11)
     assert browser.document.exit_calls == 1
     assert not app._is_fullscreen
-    assert app.window_mode == mode
+    assert app.window_mode == "windowed"
 
 
 def test_cycle_window_mode_on_desktop_never_touches_the_page(monkeypatch):
