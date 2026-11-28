@@ -104,6 +104,130 @@ def test_extends_unknown_template_raises_keyerror(loader, tmp_path):
         loader.load(path)
 
 
+def _chain_def(loader, tmp_path, templates: str, obj: str) -> dict:
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        + templates
+        + "panels:\n  menu:\n    objects:\n      play:\n"
+        + obj,
+    )
+    loader.load(path)
+    return loader.panel_manager["menu"]["play"].obj_def
+
+
+def test_extends_resolves_a_two_level_chain(loader, tmp_path):
+    obj_def = _chain_def(
+        loader,
+        tmp_path,
+        "  menu_btn:\n"
+        "    tag: base\n"
+        "    hover_tag: shared\n"
+        "    nine_slice: 20\n"
+        "  menu_btn_red:\n"
+        "    extends: menu_btn\n"
+        "    tag: red\n",
+        "        extends: menu_btn_red\n        position: [0, 300]\n",
+    )
+    assert obj_def["tag"] == "red"
+    assert obj_def["hover_tag"] == "shared"
+    assert obj_def["nine_slice"] == 20
+    assert obj_def["position"] == [0, 300]
+    assert "extends" not in obj_def
+
+
+def test_extends_resolves_a_three_level_chain_and_object_wins(loader, tmp_path):
+    obj_def = _chain_def(
+        loader,
+        tmp_path,
+        "  a: {x: 1, y: 1, z: 1, w: 1}\n"
+        "  b: {extends: a, y: 2, z: 2}\n"
+        "  c: {extends: b, z: 3}\n",
+        "        extends: c\n        w: 4\n",
+    )
+    assert (obj_def["x"], obj_def["y"], obj_def["z"], obj_def["w"]) == (1, 2, 3, 4)
+    assert "extends" not in obj_def
+
+
+def test_extends_chain_replaces_nested_values_whole_per_level(loader, tmp_path):
+    obj_def = _chain_def(
+        loader,
+        tmp_path,
+        "  base:\n"
+        "    states: {idle: a, hover: b}\n"
+        "  child:\n"
+        "    extends: base\n"
+        "    states: {idle: c}\n",
+        "        extends: child\n",
+    )
+    assert obj_def["states"] == {"idle": "c"}
+
+
+def test_extends_chain_does_not_leak_between_objects(loader, tmp_path):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {x: 1}\n"
+        "  b: {extends: a, y: 2}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      first: {extends: b, y: 9}\n"
+        "      second: {extends: b}\n"
+        "      third: {extends: a}\n",
+    )
+    loader.load(path)
+    menu = loader.panel_manager["menu"]
+    assert menu["first"].obj_def == {"x": 1, "y": 9}
+    assert menu["second"].obj_def == {"x": 1, "y": 2}
+    assert menu["third"].obj_def == {"x": 1}
+
+
+def test_extends_template_cycle_raises_valueerror_naming_the_chain(loader, tmp_path):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {extends: b}\n"
+        "  b: {extends: a}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      play: {extends: a}\n",
+    )
+    with pytest.raises(ValueError, match="a -> b -> a"):
+        loader.load(path)
+
+
+def test_extends_self_cycle_raises_valueerror(loader, tmp_path):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {extends: a}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      play: {extends: a}\n",
+    )
+    with pytest.raises(ValueError, match="a -> a"):
+        loader.load(path)
+
+
+def test_extends_unknown_template_further_up_the_chain_raises_keyerror(
+    loader, tmp_path
+):
+    path = _write(
+        tmp_path,
+        "object_templates:\n"
+        "  a: {extends: missing}\n"
+        "panels:\n"
+        "  menu:\n"
+        "    objects:\n"
+        "      play: {extends: a}\n",
+    )
+    with pytest.raises(KeyError, match="missing"):
+        loader.load(path)
+
+
 def test_extends_applies_inside_groups_too(loader, tmp_path):
     path = _write(
         tmp_path,

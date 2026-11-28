@@ -6,11 +6,14 @@ from pygamine.panels.panel_loader import PanelLoader, require_mapping
 
 
 def _resolve_extends(data: dict, templates: dict) -> None:
+    resolved: dict[str, dict] = {}
     for group_name, group_def in (data.get("groups", {}) or {}).items():
-        _apply_templates(f"group '{group_name}'", group_def, templates)
+        _apply_templates(f"group '{group_name}'", group_def, templates, resolved)
 
     for tab, panel_def in (data.get("panels", {}) or {}).items():
-        _apply_templates(f"panel '{tab}'", panel_def.get("objects") or {}, templates)
+        _apply_templates(
+            f"panel '{tab}'", panel_def.get("objects") or {}, templates, resolved
+        )
 
 
 def _expand_layouts(data: dict) -> None:
@@ -108,19 +111,55 @@ def _expand_in(objects: dict) -> None:
     objects.update(new_entries)
 
 
-def _apply_templates(owner: str, objects: dict, templates: dict) -> None:
+def _resolve_chain(
+    name: str, base_name: str, templates: dict, resolved: dict[str, dict]
+) -> dict:
+    """Return template `base_name` with its own ``extends`` chain merged in.
+
+    Merges grandparent -> parent, each level's keys winning over the one below
+    (a shallow merge per level, like an object over its template). `name` is
+    the object that started the lookup, for error messages. Results are cached
+    in `resolved`.
+    """
+    chain: list[str] = []
+    current = base_name
+    while current not in resolved:
+        if current in chain:
+            raise ValueError(
+                f"Template cycle for object '{name}': "
+                f"{' -> '.join([*chain[chain.index(current) :], current])}"
+            )
+        if current not in templates:
+            via = " -> ".join(chain) if chain else "(object)"
+            raise KeyError(
+                f"Object '{name}' extends unknown template '{current}' "
+                f"(chain: {via} -> {current}). Available: {list(templates)}"
+            )
+        chain.append(current)
+        parent = templates[current].get("extends")
+        if parent is None:
+            break
+        current = parent
+    # Merge from the root of the chain down to the template itself.
+    merged: dict = resolved[current] if current in resolved else {}
+    for template_name in reversed(chain):
+        merged = {**merged, **templates[template_name]}
+        merged.pop("extends", None)
+        resolved[template_name] = merged
+    return resolved[base_name]
+
+
+def _apply_templates(
+    owner: str, objects: dict, templates: dict, resolved: dict[str, dict]
+) -> None:
     """`owner` names the group or panel for error messages."""
     for name, obj_def in objects.items():
         require_mapping(f"Object '{name}' in {owner}", obj_def)
         base_name = obj_def.get("extends")
         if base_name is None:
             continue
-        if base_name not in templates:
-            raise KeyError(
-                f"Object '{name}' extends unknown template '{base_name}'. "
-                f"Available: {list(templates)}"
-            )
-        merged = {**templates[base_name], **obj_def}
+        base = _resolve_chain(name, base_name, templates, resolved)
+        merged = {**base, **obj_def}
         del merged["extends"]
         objects[name] = merged
 
@@ -131,6 +170,10 @@ class PanelLoaderExt(PanelLoader):
     Adds an ``object_templates`` top-level section to the YAML.  Any object
     (in groups or panels) can write ``extends: <template_name>`` and its
     properties will be merged on top of the template — object keys always win.
+    A template may itself ``extends`` another template (any depth): the chain is
+    merged grandparent -> parent -> object, each level's keys winning, one level
+    at a time (a key such as ``hover`` is replaced whole, not merged deeper).
+    A cycle raises ``ValueError``; an unknown template name raises ``KeyError``.
 
     Example YAML
     ------------
@@ -147,6 +190,11 @@ class PanelLoaderExt(PanelLoader):
             position: [CENTER, 300]  # own keys override / extend the template
             asset: btn_play
             hover: btn_play_hover
+
+    object_templates:
+      menu_btn_red:
+        extends: menu_btn        # chained: also inherits size + nine_slice
+        asset: red_button
     """
 
     @override
