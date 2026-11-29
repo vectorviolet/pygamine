@@ -95,8 +95,12 @@ class Application:
         render_scale: float = 1.0,
         fixed_aspect: bool = False,
         private_window_notice: bool = True,
-        window_icon: Path | None = None,
+        window_icon: str | Path | None = None,
     ) -> None:
+        """`window_icon`: an image file for the window and taskbar icon, set before the
+        first window exists. A relative path resolves against the current working
+        directory, so pass an absolute one, e.g. built with
+        `pygamine.resource_path(...)`."""
         self._is_running = False
         self._fps = fps
         self._is_in_debug_mode = False
@@ -184,7 +188,7 @@ class Application:
         self.version_label = VersionLabel()
 
     @staticmethod
-    def _set_window_icon(path: Path) -> None:
+    def _set_window_icon(path: str | Path) -> None:
         """Set the window and taskbar icon. A missing or unreadable file only costs the
         icon, so it is logged and the default one stays."""
         try:

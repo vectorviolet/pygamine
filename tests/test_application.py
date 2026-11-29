@@ -1704,6 +1704,15 @@ def test_window_icon_passes_the_loaded_image_to_set_icon(monkeypatch, tmp_path):
     assert icons[0].get_size() == (8, 8)
 
 
+def test_window_icon_accepts_a_str_path(monkeypatch, tmp_path):
+    icons: list[pygame.Surface] = []
+    monkeypatch.setattr(pygame.display, "set_icon", icons.append)
+
+    _TrackedApp(window_icon=str(_write_icon(tmp_path / "icon.png")))
+
+    assert len(icons) == 1
+
+
 def test_no_window_icon_never_calls_set_icon(icon_calls):
     _TrackedApp()
 
