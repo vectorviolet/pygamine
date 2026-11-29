@@ -17,8 +17,6 @@ from string import Formatter
 from typing import TYPE_CHECKING, Any, Callable
 from weakref import WeakSet
 
-import yaml
-
 from pygamine.util.callbacks import run_callbacks
 
 if TYPE_CHECKING:
@@ -110,6 +108,8 @@ class Localization:
         effective language changed. On any error nothing changes. The current
         language is kept if still available, else it falls back to English.
         """
+        import yaml  # deferred: the engine must import without PyYAML (web builds)
+
         folder = Path(folder)
         tables: dict[str, dict[str, str]] = {}
         names: dict[str, str] = {}
