@@ -491,3 +491,116 @@ def test_the_template_ships_as_package_data():
     patterns = data["tool"]["setuptools"]["package-data"]["pygamine"]
     assert "devtools/*.tmpl" in patterns
     assert web_build.TEMPLATE_PATH.is_file()
+
+
+# --- review fixes ---------------------------------------------------------------------
+
+
+def test_check_limits_fails_without_a_built_folder(game, config):
+    with pytest.raises(SystemExit, match="No web build to check"):
+        web_build.main(config, game, ["--check-limits"])
+    _write(game / "build" / "web" / "other.txt")  # a folder, but no index.html
+    with pytest.raises(SystemExit, match="index.html"):
+        web_build.main(config, game, ["--check-limits"])
+
+
+def test_root_licenses_include_the_vendored_packages_licenses(game):
+    config = WebBuildConfig(
+        name="tiny",
+        display_name="Tiny",
+        logo=TitleText("TINY"),
+        icon=Path("assets/images/icon/icon_64.png"),
+        root_licenses=True,
+    )
+    stage = web_build.stage(config, game)
+    assert (stage / "licenses" / "pyyaml.txt").is_file()
+    assert (stage / "licenses" / "zlib.txt").is_file()
+
+
+def test_nested_copied_files_are_staged(game):
+    _write(game / "docs" / "legal" / "NOTICE.md", "notice")
+    config = WebBuildConfig(
+        name="tiny",
+        display_name="Tiny",
+        logo=TitleText("TINY"),
+        icon=Path("assets/images/icon/icon_64.png"),
+        copied_files=("docs/legal/NOTICE.md",),
+    )
+    stage = web_build.stage(config, game)
+    assert (stage / "docs" / "legal" / "NOTICE.md").read_text() == "notice"
+
+
+def test_a_logo_that_is_not_a_png_fails_before_the_old_stage_is_wiped(game, config):
+    old = web_build.stage(config, game)
+    _write(game / "docs" / "cover.png", b"not a png at all, just text")
+    with pytest.raises(SystemExit, match="PNG"):
+        web_build.stage(config, game)
+    assert (old / "main.py").is_file()
+
+
+@pytest.mark.parametrize("name", ["A\rB", "A\tB", "A\x00B", "A\x7fB"])
+def test_display_name_rejects_control_characters(name):
+    with pytest.raises(ValueError, match="display_name"):
+        WebBuildConfig(name="t", display_name=name, logo=TitleText("T"), icon=Path("i"))
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"copied_dirs": ("src",)},
+        {"copied_files": ("main.py",)},
+        {"copied_files": ("pyproject.toml",)},
+        {"copied_dirs": ("assets", "src/extra")},
+        {"copied_files": ("../outside.txt",)},
+        {"copied_dirs": ("assets",), "copied_files": ("assets/readme.md",)},
+    ],
+)
+def test_configured_paths_may_not_collide_with_the_stage(kwargs):
+    with pytest.raises(ValueError):
+        WebBuildConfig(
+            name="t",
+            display_name="T",
+            logo=TitleText("T"),
+            icon=Path("i"),
+            **kwargs,
+        )
+
+
+def test_every_license_file_of_a_package_is_copied(monkeypatch):
+    class File:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def locate(self) -> Path:
+            return Path("/site") / self.name
+
+    class Dist:
+        files = [File("LICENSE"), File("LICENCE.txt"), File("COPYING"), File("a.py")]
+
+    monkeypatch.setattr(web_build.importlib.metadata, "distribution", lambda n: Dist())
+    package = web_build.find_package("yaml")
+    assert [name for _, name in package.licenses] == [
+        "pyyaml-LICENSE",
+        "pyyaml-LICENCE.txt",
+        "pyyaml-COPYING",
+    ]
+
+
+def test_stage_only_and_check_limits_are_mutually_exclusive(game, config):
+    with pytest.raises(SystemExit) as error:
+        web_build.main(config, game, ["--stage-only", "--check-limits"])
+    assert error.value.code == 2
+    assert not (game / "build").exists()
+
+
+def test_a_stale_excluded_asset_fails_before_the_old_stage_is_wiped(game):
+    config = WebBuildConfig(
+        name="tiny",
+        display_name="Tiny",
+        logo=TitleText("T"),
+        icon=Path("assets/images/icon/icon_64.png"),
+        excluded_assets=("images/icon", "maps/typo.tiled-project"),
+    )
+    with pytest.raises(SystemExit, match="maps/typo.tiled-project"):
+        web_build.stage(config, game)
+    assert not (game / "build").exists()

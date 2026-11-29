@@ -70,12 +70,16 @@ ITCH_MAX_TOTAL_BYTES = 500 * 1024 * 1024
 # Imported packages every web stage vendors (the browser has no compiled PyYAML, and the
 # engine reads its own strings from YAML).
 ALWAYS_VENDORED = ("yaml",)
+# License files of a package's dist-info (British spelling and COPYING included).
+LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING")
 # Paths relative to pygamine's package that the web build never reads.
 EXCLUDED_PYGAMINE = (
     "branding/vectorviolet/splash",  # video frames of the splash screen
     "branding/vectorviolet/splash.ogg",
 )
 
+# Top-level names the stage writes itself, so a configured folder or file can't use them.
+STAGE_RESERVED = ("src", "main.py", "pyproject.toml")
 ENTRY_POINT_REL = Path("web") / "main.py"
 # The one source of the game's version: pygamine's version label reads it next to main.py.
 VERSION_SOURCE_REL = Path("pyproject.toml")
@@ -86,7 +90,7 @@ _IGNORED = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
 _NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 # Characters that would break the template's Python strings and HTML.
-_UNSAFE_TEXT = re.compile(r"[\"\\{}<>&\n]")
+_UNSAFE_TEXT = re.compile(r"[\"\\{}<>&\x00-\x1f\x7f]")
 _PLACEHOLDER = re.compile(r"@@[A-Z_]+@@")
 
 
@@ -166,6 +170,7 @@ class WebBuildConfig:
     root_licenses: bool = False
 
     def __post_init__(self) -> None:
+        self._check_configured_paths()
         if not _NAME.fullmatch(self.name):
             raise ValueError(f"name must match {_NAME.pattern}, got {self.name!r}")
         if _UNSAFE_TEXT.search(self.display_name) or not self.display_name:
@@ -174,6 +179,21 @@ class WebBuildConfig:
             )
         if len(self.screen) != 2 or min(self.screen) <= 0:
             raise ValueError(f"screen must be (width, height), got {self.screen!r}")
+
+    def _check_configured_paths(self) -> None:
+        """Reject folders and files that collide with what the stage writes itself."""
+        for name in (*self.copied_dirs, *self.copied_files):
+            path = Path(name)
+            if path.is_absolute() or ".." in path.parts or not path.parts:
+                raise ValueError(f"{name!r} must be a relative path inside the repo")
+            if path.parts[0] in STAGE_RESERVED:
+                raise ValueError(
+                    f"{name!r} collides with the stage's own {path.parts[0]!r}"
+                )
+        dirs = [Path(name).as_posix() for name in self.copied_dirs]
+        for name in self.copied_files:
+            if any(Path(name).as_posix().startswith(f"{d}/") for d in dirs):
+                raise ValueError(f"{name!r} is inside a copied folder already")
 
 
 @dataclass(frozen=True)
@@ -217,17 +237,34 @@ def _required_files(config: WebBuildConfig) -> list[tuple[Path, str]]:
     return files
 
 
-def check_inputs(config: WebBuildConfig, root: Path) -> Path:
-    """Fail before the slow pygbag run (and in CI's --stage-only) on a missing input.
-    Returns pygamine's package folder."""
-    if not TEMPLATE_PATH.is_file():
-        raise SystemExit(f"Missing web page template: {TEMPLATE_PATH}")
+def _check_excluded_assets(config: WebBuildConfig, root: Path) -> None:
+    """A misspelled or stale `excluded_assets` entry would silently ship the file."""
+    if "assets" not in config.copied_dirs:
+        return
+    for rel in config.excluded_assets:
+        if not (root / "assets" / rel).exists():
+            raise SystemExit(f"excluded_assets entry not found in assets/: {rel}")
+
+
+def _check_configured(config: WebBuildConfig, root: Path) -> None:
+    """The game's own files, folders, logo and excluded assets."""
     for rel, what in _required_files(config):
         if not (root / rel).is_file():
             raise SystemExit(f"Missing {what}: {root / rel}")
     for name in config.copied_dirs:
         if not (root / name).is_dir():
             raise SystemExit(f"Missing configured folder {name}: {root / name}")
+    if isinstance(config.logo, LogoImage):
+        _png_size(root / config.logo.source)
+    _check_excluded_assets(config, root)
+
+
+def check_inputs(config: WebBuildConfig, root: Path) -> Path:
+    """Fail before the slow pygbag run (and in CI's --stage-only) on a missing or bad
+    input. Returns pygamine's package folder."""
+    if not TEMPLATE_PATH.is_file():
+        raise SystemExit(f"Missing web page template: {TEMPLATE_PATH}")
+    _check_configured(config, root)
     pygamine = root / "src" / "pygamine" / "pygamine"
     if not pygamine.is_dir():
         raise SystemExit(
@@ -241,8 +278,8 @@ class VendoredPackage:
     """An installed pure-Python package to copy into the stage, with its license."""
 
     folder: Path
-    license_file: Path
-    license_name: str  # file name inside pygamine's licenses folder
+    # (source file, file name inside pygamine's licenses folder)
+    licenses: tuple[tuple[Path, str], ...]
 
 
 def find_package(import_name: str) -> VendoredPackage:
@@ -257,13 +294,17 @@ def find_package(import_name: str) -> VendoredPackage:
     if not dists:
         raise SystemExit(f"{import_name} has no installed distribution metadata.")
     dist = importlib.metadata.distribution(dists[0])
-    licenses = [f for f in dist.files or [] if f.name.upper().startswith("LICENSE")]
-    if not licenses:
+    found = [f for f in dist.files or [] if f.name.upper().startswith(LICENSE_PREFIXES)]
+    if not found:
         raise SystemExit(f"{dists[0]}'s license file is missing from its dist-info.")
+    stem = dists[0].lower()
+    # One file keeps the plain name (pyyaml.txt); several are told apart by their own.
+    names = [f"{stem}.txt"] if len(found) == 1 else [f"{stem}-{f.name}" for f in found]
     return VendoredPackage(
         folder=Path(spec.origin).parent,
-        license_file=Path(str(licenses[0].locate())),
-        license_name=f"{dists[0].lower()}.txt",
+        licenses=tuple(
+            (Path(str(f.locate())), name) for f, name in zip(found, names, strict=True)
+        ),
     )
 
 
@@ -307,6 +348,7 @@ def _copy_configured(config: WebBuildConfig, root: Path, dest: Path) -> None:
         excluded = config.excluded_assets if name == "assets" else ()
         shutil.copytree(root / name, dest / name, ignore=_ignore(root / name, excluded))
     for name in config.copied_files:
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / name, dest / name)
 
 
@@ -320,7 +362,8 @@ def vendor_package(dest_src: Path, import_name: str, package: VendoredPackage) -
     )
     licenses = dest_src / "pygamine" / "pygamine" / "licenses"
     licenses.mkdir(exist_ok=True)
-    shutil.copy2(package.license_file, licenses / package.license_name)
+    for source, name in package.licenses:
+        shutil.copy2(source, licenses / name)
 
 
 def stage(config: WebBuildConfig, root: Path, dest: Path | None = None) -> Path:
@@ -337,15 +380,16 @@ def stage(config: WebBuildConfig, root: Path, dest: Path | None = None) -> Path:
     shutil.copy2(root / VERSION_SOURCE_REL, dest / VERSION_SOURCE_REL.name)
     _copy_src(root, pygamine, dest / "src")
     _copy_configured(config, root, dest)
+    for import_name, package in packages.items():
+        vendor_package(dest / "src", import_name, package)
     if config.root_licenses:
+        # After vendoring, so the vendored packages' licenses come along.
         shutil.copytree(
-            pygamine / "licenses",
+            dest / "src" / "pygamine" / "pygamine" / "licenses",
             dest / "licenses",
             dirs_exist_ok=True,
             ignore=_IGNORED,
         )
-    for import_name, package in packages.items():
-        vendor_package(dest / "src", import_name, package)
     return dest
 
 
@@ -511,6 +555,8 @@ def check_itch_limits(
 
 def require_itch_limits(folder: Path) -> None:
     """SystemExit listing every itch.io limit the built web folder breaks."""
+    if not (folder / "index.html").is_file():
+        raise SystemExit(f"No web build to check: {folder / 'index.html'} is missing.")
     problems = check_itch_limits(folder)
     if problems:
         raise SystemExit(
@@ -547,12 +593,13 @@ def build(
 def main(config: WebBuildConfig, root: Path, argv: list[str] | None = None) -> int:
     """The command line of a game's `scripts/build_web.py`."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--stage-only",
         action="store_true",
         help="only stage, skipping pygbag; offline after the project environment is synced with uv sync",
     )
-    parser.add_argument(
+    mode.add_argument(
         "--check-limits",
         action="store_true",
         help="only check an existing build/web against itch.io's HTML5 limits",
