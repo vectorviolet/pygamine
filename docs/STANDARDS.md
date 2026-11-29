@@ -16,7 +16,11 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
 - [ ] ruff and mypy pinned to exact versions, the same in every repo.
 - [ ] `[tool.ruff]`: line length 88, black-style format, the narrow rule set (F, return-type
       ANN rules, PLR6301, complexity caps), `src/pygamine` excluded.
-- [ ] `[tool.codespell]`: American English (`en-GB_to_en-US` plus `.codespell-en-us.txt`).
+- [ ] `[tool.codespell]`: American English (`en-GB_to_en-US` plus pygamine's shared word list):
+      `dictionary = "./src/pygamine/pygamine/devtools/codespell-en-us.txt,-"` (add a game's own
+      list before the `-` if it needs one). No game keeps its own copy of the list. The
+      `spelling` CI job checks out the submodule (`submodules: recursive`) so codespell can
+      read it.
 - [ ] `[tool.mypy]` checks `src/`. Optional types are fixed at the source; use asserts, not
       silent guards.
 
@@ -115,6 +119,13 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
 - [ ] `licenses/`: license texts of the bundled software (pygame-ce and its libraries).
 - [ ] `docs/ARCHITECTURE.md`, `docs/devlog/` (an illustrated entry per feature or design
       decision), `docs/decisions/` (ADRs), `docs/store/` (itch.io page material, see Store page).
+- [ ] The index tables in `docs/devlog/README.md` and `docs/decisions/README.md` are generated
+      from the entry files (each carries an `<!-- index | refs: ... -->` comment) by
+      `python -m pygamine.devtools.devlog_index gen`; `check` runs in CI through
+      `tests/test_devlog_index.py`, which is a `DevlogIndexConfig` and a subclass of
+      `DevlogIndexChecks` (`pygamine.devtools.devlog_index_testing`). No game keeps its own
+      `scripts/gen_devlog_index.py`; a game with non-default settings keeps a small one with
+      a config and `main(config=CONFIG)`.
 
 ## Assets and licensing
 
