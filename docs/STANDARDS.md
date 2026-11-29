@@ -84,6 +84,8 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
 - [ ] Every file under `assets/` is listed in `assets/SOURCES.yaml` with its pack, author, URL
       and license. No `unknown` sources and no open `todo`s.
 - [ ] Only CC0, CC BY or OFL. Anything else needs the owner's OK first.
+- [ ] The game's own art (AI-generated or not) ships under the game's MIT license, like the code;
+      credit AI art with `generated_with` in SOURCES.yaml.
 - [ ] Each pack is kept, as downloaded, in the asset library, under the same slug as in
       SOURCES.yaml.
 - [ ] The asset table in `CREDITS.md` is generated from SOURCES.yaml
