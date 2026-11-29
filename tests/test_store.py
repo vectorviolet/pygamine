@@ -7,6 +7,7 @@ No network: the drift tool's download is injected.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,7 +15,12 @@ import pytest
 
 from pygamine.devtools import store, store_drift
 from pygamine.devtools.store import StoreConfig
-from pygamine.devtools.store_testing import StoreChecks, StoreDriftChecks
+from pygamine.devtools.store_testing import (
+    MUTATIONS,
+    StoreChecks,
+    StoreDriftChecks,
+    store_page_html,
+)
 
 STORE_YAML = """\
 title: Tiny
@@ -94,11 +100,28 @@ jobs:
 """
 
 
-def make_game(root: Path) -> StoreConfig:
+NO_AI = """\
+ai_disclosure:
+  uses_ai: false
+  kinds: []
+  kinds_note: No AI.
+  statement: None.
+"""
+
+
+def make_game(
+    root: Path, *, uses_ai: bool = True, store_dir: str = "docs/store"
+) -> StoreConfig:
     """A tiny game repo whose generated store files are current."""
+    yaml_text = STORE_YAML
+    if not uses_ai:
+        yaml_text = re.sub(
+            r"ai_disclosure:\n(?:  .*\n)+", lambda m: NO_AI, yaml_text, count=1
+        )
+        assert yaml_text != STORE_YAML
     files = {
         "pyproject.toml": '[project]\nname = "tiny"\nversion = "1.2.3"\n',
-        "docs/store/store.yaml": STORE_YAML,
+        f"{store_dir}/store.yaml": yaml_text,
         ".github/workflows/release.yml": RELEASE_YML,
         "config/lang/en.yaml": "{}\n",
         "config/lang/tr.yaml": "{}\n",
@@ -119,7 +142,7 @@ def make_game(root: Path) -> StoreConfig:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    config = StoreConfig(root=root)
+    config = StoreConfig(root=root, store_dir=Path(store_dir))
     assert store.main(["gen"], config=config) == 0
     return config
 
@@ -134,6 +157,18 @@ class TestSharedStoreDriftChecks(StoreDriftChecks):
     @pytest.fixture
     def store_config(self, tmp_path: Path) -> StoreConfig:
         return make_game(tmp_path / "game")
+
+
+class TestSharedStoreChecksWithoutAi(StoreChecks):
+    @pytest.fixture
+    def store_config(self, tmp_path: Path) -> StoreConfig:
+        return make_game(tmp_path / "game", uses_ai=False)
+
+
+class TestSharedStoreDriftChecksWithoutAi(StoreDriftChecks):
+    @pytest.fixture
+    def store_config(self, tmp_path: Path) -> StoreConfig:
+        return make_game(tmp_path / "game", uses_ai=False)
 
 
 @pytest.fixture
@@ -245,3 +280,63 @@ def test_drift_download_has_a_user_agent_and_timeout(
         "timeout": 30,
         "url": "https://x.test/",
     }
+
+
+def test_gen_creates_a_missing_output_folder(game: StoreConfig, tmp_path: Path) -> None:
+    config = replace(game, output_dir=tmp_path / "not" / "yet")
+    assert store.main(["gen"], config=config) == 0
+    assert (tmp_path / "not" / "yet" / "CHECKLIST.md").is_file()
+    assert store.main(["check"], config=config) == 0
+
+
+def test_the_command_line_rejects_root_and_lang_dir_with_a_script_config(
+    game: StoreConfig, capsys: pytest.CaptureFixture
+) -> None:
+    for extra in (["--root", str(game.root)], ["--lang-dir", "lang"]):
+        with pytest.raises(SystemExit) as exit_info:
+            store.main([*extra, "check"], config=game)
+        assert exit_info.value.code == 2
+        assert "passes its config" in capsys.readouterr().err
+
+
+def test_the_drift_report_names_the_configured_store_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    config = make_game(tmp_path / "game", store_dir="site/store")
+    data = store.load_store(config)
+    page = store_page_html(data, "1.2.3").replace("Casual", "Cozy")
+    assert store.main(["drift"], config=config, fetch=lambda url: page) == 1
+    out = capsys.readouterr().out
+    assert "`site/store/store.yaml`" in out
+    assert "`site/store/description.html`" in out
+    assert "`site/store/CHECKLIST.md`" in out
+    assert "docs/store" not in out
+    text = page.replace("<li>One</li>", "<li>Uno</li>")
+    assert store.main(["drift"], config=config, fetch=lambda url: text) == 1
+    assert "(paste site/store/description.html)" in capsys.readouterr().out
+
+
+def test_the_placeholder_mutation_finds_a_p_block_anywhere(game: StoreConfig) -> None:
+    data = store.load_store(game)
+    data["description"][0]["blocks"].reverse()  # the image comes first
+    assert "p" not in data["description"][0]["blocks"][0]
+    mutate, expected = next(m for m in MUTATIONS if m[1] == "nope.value")
+    mutate(data)
+    assert any(expected in p for p in store.validate(data, game))
+
+
+def test_the_sample_page_escapes_what_it_embeds(game: StoreConfig) -> None:
+    data = store.load_store(game)
+    data["title"] = "Tom & <Jerry>"
+    data["tagline"] = 'Say "hi" & <leave>'
+    data["ai_disclosure"]["statement"] = "a < b & c"
+    got = store_drift.parse_page(store_page_html(data, "1.2.3"))
+    assert got["title"] == "Tom & <Jerry>"
+    assert got["tagline"] == 'Say "hi" & <leave>'
+    assert got["ai_statement"] == "a < b & c"
+    assert (
+        store_drift.compare(
+            store_drift.expected(data, "1.2.3"), got, "docs/store/description.html"
+        )
+        == []
+    )

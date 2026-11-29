@@ -574,6 +574,7 @@ def generate(config: StoreConfig, *, check: bool) -> int:
         if check:
             stale.append(path.name)
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8", newline="\n")
             print(f"wrote {_display(path, config)}")
     if stale:
@@ -621,6 +622,10 @@ def main(
     )
     drift.add_argument("--report", type=Path, help="also write the report to this file")
     args = parser.parse_args(argv)
+    if config is not None and (args.root != Path() or args.lang_dir is not None):
+        parser.error(
+            "--root and --lang-dir can't be used when the game's script passes its config"
+        )
     if config is None:
         config = StoreConfig(root=args.root.resolve())
         if args.lang_dir is not None:

@@ -31,6 +31,7 @@ so only test code imports it.
 from __future__ import annotations
 
 import copy
+import html
 import re
 from collections.abc import Callable
 from dataclasses import replace
@@ -62,7 +63,8 @@ def _unknown_release_file(data: dict[str, Any]) -> None:
 
 
 def _unknown_placeholder(data: dict[str, Any]) -> None:
-    data["description"][0]["blocks"][0]["p"] = "{{nope.value}}"
+    block = next(b for s in data["description"] for b in s["blocks"] if "p" in b)
+    block["p"] = "{{nope.value}}"
 
 
 # (what to break in store.yaml's data, a part of the message that must report it)
@@ -258,18 +260,26 @@ def store_page_html(data: dict[str, Any], version: str) -> str:
         ]
         rows["AI Disclosure"] = (
             links(kinds)
-            + f'<div class="ai_disclosure_statement">{ai["statement"]}</div>'
+            + '<div class="ai_disclosure_statement">'
+            + html.escape(str(ai["statement"]), quote=False)
+            + "</div>"
         )
     table = "".join(
         f"<tr><td>{name}</td><td>{value}</td></tr>" for name, value in rows.items()
     )
     return (
-        f'<meta name="description" content="{data["tagline"]}">'
-        f'<h1 itemprop="name">{data["title"]}</h1><table>{table}</table>'
+        '<meta name="description" content="'
+        + html.escape(str(data["tagline"]), quote=True)
+        + '">'
+        + '<h1 itemprop="name">'
+        + html.escape(str(data["title"]), quote=False)
+        + f"</h1><table>{table}</table>"
         '<div class="formatted_description user_formatted">'
         f"{store.render_description(data, version)}</div>"
     )
 
+
+DESCRIPTION = "docs/store/description.html"
 
 # What a layout change looks like: each row label (or the statement's class) renamed.
 RENAMES = {
@@ -303,22 +313,28 @@ class StoreDriftChecks:
         return store.project_version(store_config)
 
     @pytest.fixture
+    def uses_ai(self, data: dict[str, Any]) -> bool:
+        return bool(data["ai_disclosure"]["uses_ai"])
+
+    @pytest.fixture
     def page_text(self, data: dict[str, Any], version: str) -> str:
         if self.fixture is not None:
             return self.fixture.read_text(encoding="utf-8")
         return store_page_html(data, version)
 
-    def test_the_saved_page_parses(self) -> None:
+    def test_the_saved_page_parses(self, data: dict[str, Any]) -> None:
         if self.fixture is None:
             pytest.skip("no saved page")
-        page = store_drift.parse_page(self.fixture.read_text(encoding="utf-8"))
+        page = store_drift.parse_page(
+            self.fixture.read_text(encoding="utf-8"), data["ai_disclosure"]["uses_ai"]
+        )
         assert page["title"]
 
     def test_equal_facts_have_no_differences(
         self, data: dict[str, Any], version: str
     ) -> None:
         want = store_drift.expected(data, version)
-        assert store_drift.compare(want, copy.deepcopy(want)) == []
+        assert store_drift.compare(want, copy.deepcopy(want), DESCRIPTION) == []
 
     def test_each_changed_field_is_reported(
         self, data: dict[str, Any], version: str
@@ -326,7 +342,9 @@ class StoreDriftChecks:
         got = store_drift.expected(data, version)
         got["tagline"] = "Something else."
         got["tags"] = ["not a tag of the game"]
-        lines = store_drift.compare(store_drift.expected(data, version), got)
+        lines = store_drift.compare(
+            store_drift.expected(data, version), got, DESCRIPTION
+        )
         assert [line.split("**")[1] for line in lines] == ["tagline", "tags"]
 
     def test_a_page_built_from_the_yaml_matches(
@@ -378,12 +396,12 @@ class StoreDriftChecks:
 
     @pytest.mark.parametrize("old", RENAMES)
     def test_a_missing_info_row_is_a_parse_error_not_drift(
-        self, page_text: str, old: str
+        self, page_text: str, uses_ai: bool, old: str
     ) -> None:
         if old not in page_text:
             pytest.skip("the game's page has no such row (it uses no AI)")
         with pytest.raises(store_drift.PageError, match="layout change"):
-            store_drift.parse_page(page_text.replace(old, RENAMES[old], 1))
+            store_drift.parse_page(page_text.replace(old, RENAMES[old], 1), uses_ai)
 
     def test_ai_rows_are_optional_when_the_game_uses_no_ai(
         self, page_text: str
@@ -391,10 +409,14 @@ class StoreDriftChecks:
         text = page_text.replace("<td>AI Disclosure</td>", "<td>AI</td>")
         assert store_drift.parse_page(text, uses_ai=False)["ai_kinds"] == []
 
-    def test_a_stray_end_tag_does_not_drop_the_rest(self, page_text: str) -> None:
+    def test_a_stray_end_tag_does_not_drop_the_rest(
+        self, page_text: str, uses_ai: bool
+    ) -> None:
         stray = page_text.replace("<h2>", "</span></p><h2>", 1)
         assert stray != page_text
-        assert store_drift.parse_page(stray) == store_drift.parse_page(page_text)
+        assert store_drift.parse_page(stray, uses_ai) == store_drift.parse_page(
+            page_text, uses_ai
+        )
 
     @pytest.mark.parametrize(
         "error", [UnicodeDecodeError("utf-8", b"x", 0, 1, "bad"), ZeroDivisionError()]

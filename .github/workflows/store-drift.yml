@@ -17,6 +17,8 @@ name: Store drift
 #       with:
 #         pygamine-ref: v1.1.0   # the same ref as after the @
 #
+# The caller must not use a concurrency group named pygamine-store-drift-reusable.
+#
 # It compares the public itch.io page with the game's docs/store/store.yaml and keeps ONE
 # issue open while they differ: it lists the fields, and closes when the page matches
 # again. Read-only for the page: no itch.io login, no secrets, a plain HTTP GET. itch.io
@@ -48,8 +50,11 @@ permissions:
   contents: read
   issues: write
 
+# A caller's own concurrency group is held by the calling workflow, so a called
+# workflow that asked for the same name would wait on its caller forever. This name is
+# the called workflow's alone: a caller must not use it for its own group.
 concurrency:
-  group: store-drift
+  group: pygamine-store-drift-reusable
   cancel-in-progress: false
 
 jobs:
@@ -102,7 +107,7 @@ jobs:
           set -euo pipefail
           gh label create "$ISSUE_LABEL" --description "The itch.io page and docs/store" --color 0075ca 2>/dev/null || true
           number=$(gh issue list --label "$ISSUE_LABEL" --state open --limit 100 --json number,title \
-            --jq "map(select(.title == \"$ISSUE_TITLE\")) | .[0].number // empty")
+            | jq -r --arg title "$ISSUE_TITLE" 'map(select(.title == $title)) | .[0].number // empty')
           if [ "$DIFFERS" = "1" ]; then
             if [ -n "$number" ]; then
               gh issue edit "$number" --body-file drift-report.md

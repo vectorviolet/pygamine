@@ -180,8 +180,11 @@ def expected(data: dict[str, Any], version: str) -> dict[str, Any]:
     }
 
 
-def compare(want: dict[str, Any], got: dict[str, Any]) -> list[str]:
-    """One line per differing field."""
+def compare(
+    want: dict[str, Any], got: dict[str, Any], description_file: str
+) -> list[str]:
+    """One line per differing field; `description_file` names the generated
+    description a person pastes."""
     lines = []
     for field, expect in want.items():
         actual = got[field]
@@ -199,7 +202,9 @@ def compare(want: dict[str, Any], got: dict[str, Any]) -> list[str]:
         if same:
             continue
         if field == "description":
-            lines.append(f"- **description**: {describe_text_diff(expect, actual)}")
+            lines.append(
+                f"- **description**: {describe_text_diff(expect, actual, description_file)}"
+            )
         elif field == "links":
             missing = [x for x in expect if x not in actual]
             extra = [x for x in actual if x not in expect]
@@ -213,7 +218,7 @@ def compare(want: dict[str, Any], got: dict[str, Any]) -> list[str]:
     return lines
 
 
-def describe_text_diff(expect: str, actual: str) -> str:
+def describe_text_diff(expect: str, actual: str, description_file: str) -> str:
     """Where the two texts first differ, with a little context."""
     index = next(
         (i for i, (a, b) in enumerate(zip(expect, actual)) if a != b),
@@ -222,7 +227,7 @@ def describe_text_diff(expect: str, actual: str) -> str:
     start = max(0, index - 30)
     return (
         f"first difference at character {index}: store.yaml has `...{expect[start : index + 60]}...`, "
-        f"the page shows `...{actual[start : index + 60]}...` (paste docs/store/description.html)"
+        f"the page shows `...{actual[start : index + 60]}...` (paste {description_file})"
     )
 
 
@@ -232,13 +237,14 @@ def fetch_page(url: str) -> str:
         return response.read().decode("utf-8")
 
 
-def report(data: dict[str, Any], differences: list[str]) -> str:
+def report(data: dict[str, Any], differences: list[str], config: StoreConfig) -> str:
+    folder = config.store_dir.as_posix()
     if not differences:
-        return f"The itch.io page <{data['url']}> matches docs/store.\n"
+        return f"The itch.io page <{data['url']}> matches {folder}.\n"
     return (
-        f"The public itch.io page <{data['url']}> differs from `docs/store/store.yaml` "
-        "in these fields. Paste the generated `docs/store/description.html` and set the fields "
-        "from `docs/store/CHECKLIST.md`, or fix the YAML if the page is right.\n\n"
+        f"The public itch.io page <{data['url']}> differs from `{folder}/store.yaml` "
+        f"in these fields. Paste the generated `{folder}/description.html` and set the fields "
+        f"from `{folder}/CHECKLIST.md`, or fix the YAML if the page is right.\n\n"
         + "\n".join(differences)
         + "\n"
     )
@@ -285,8 +291,13 @@ def run(
     except (OSError, ValueError, http.client.HTTPException, PageError) as error:
         print(f"could not read the page: {error}", file=sys.stderr)
         return 2
-    differences = compare(expected(data, store.project_version(config)), got)
-    text = report(data, differences)
+    folder = config.store_dir.as_posix()
+    differences = compare(
+        expected(data, store.project_version(config)),
+        got,
+        f"{folder}/description.html",
+    )
+    text = report(data, differences, config)
     print(text)
     if report_path:
         report_path.write_text(text, encoding="utf-8", newline="\n")
