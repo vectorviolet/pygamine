@@ -26,6 +26,17 @@ DEFAULT_LANGUAGE = "en"
 META_KEY = "_meta"
 
 
+def _import_yaml() -> Any:
+    """Imports PyYAML on first use: the engine must import without it (web builds)."""
+    try:
+        import yaml
+    except ImportError as error:
+        raise ImportError(
+            "Loading YAML string tables with Localization.load() needs PyYAML"
+        ) from error
+    return yaml
+
+
 def placeholder_names(text: str) -> set[str]:
     """Names of the `{placeholders}` in `text` (`{{`/`}}` escapes excluded).
     Raises ValueError for malformed braces."""
@@ -108,7 +119,7 @@ class Localization:
         effective language changed. On any error nothing changes. The current
         language is kept if still available, else it falls back to English.
         """
-        import yaml  # deferred: the engine must import without PyYAML (web builds)
+        yaml = _import_yaml()
 
         folder = Path(folder)
         tables: dict[str, dict[str, str]] = {}
