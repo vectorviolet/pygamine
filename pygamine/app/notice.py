@@ -31,6 +31,7 @@ import pygame
 
 from pygamine.util.blend import alpha_blit_flag
 from pygamine.util.localization import localization
+from pygamine.util.text_wrap import wrap_text
 
 PRIVATE_WINDOW_KEY = "notice.private_window"
 PRIVATE_WINDOW_TEXT = (
@@ -57,58 +58,6 @@ class PillStyle:
     max_width: int = 800  # the pill's widest size (also limited by the screen)
     max_lines: int = 2  # longer text is cut with an ellipsis
     antialias: bool = True  # False: hard-edged, pixel-crisp text (for pixel art)
-
-
-def _break_word(font: pygame.font.Font, word: str, width: int) -> list[str]:
-    """`word` cut by characters into pieces no wider than `width` (a single
-    character wider than `width` stays whole)."""
-    pieces: list[str] = []
-    while font.size(word)[0] > width and len(word) > 1:
-        cut = len(word) - 1
-        while cut > 1 and font.size(word[:cut])[0] > width:
-            cut -= 1
-        pieces.append(word[:cut])
-        word = word[cut:]
-    return pieces + [word]
-
-
-def _wrap_paragraph(font: pygame.font.Font, text: str, width: int) -> list[str]:
-    lines: list[str] = []
-    line = ""
-    for word in text.split():
-        *full, word = _break_word(font, word, width)
-        if full:
-            if line:
-                lines.append(line)
-            lines.extend(full)
-            line = ""
-        candidate = f"{line} {word}" if line else word
-        if line and font.size(candidate)[0] > width:
-            lines.append(line)
-            line = word
-        else:
-            line = candidate
-    return [*lines, line]
-
-
-def wrap_text(
-    font: pygame.font.Font, text: str, width: int, max_lines: int
-) -> list[str]:
-    """Word wrap of `text` into at most `max_lines` lines no wider than `width`.
-    An explicit newline starts a new line; a word wider than `width` is broken
-    by characters; what doesn't fit in `max_lines` is cut off with an ellipsis."""
-    lines: list[str] = []
-    for paragraph in text.splitlines() or [""]:
-        lines.extend(_wrap_paragraph(font, paragraph, width))
-    while len(lines) > 1 and not lines[-1]:
-        lines.pop()
-    if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        last = lines[-1].rstrip() + "…"
-        while len(last) > 1 and font.size(last)[0] > width:
-            last = last[:-2].rstrip() + "…"
-        lines[-1] = last
-    return lines
 
 
 class BottomSlot:
@@ -165,7 +114,13 @@ class BottomSlot:
         style = self.style
         font = style.font or pygame.font.Font(None, style.font_size)
         pad_x, pad_y = style.padding
-        lines = wrap_text(font, self._text, limit - 2 * pad_x, style.max_lines)
+        lines = wrap_text(
+            font,
+            self._text,
+            limit - 2 * pad_x,
+            style.max_lines,
+            break_words=True,
+        ) or [""]  # the pill always has a line, even for an empty text
         rendered = [
             font.render(line, style.antialias, style.text_color) for line in lines
         ]

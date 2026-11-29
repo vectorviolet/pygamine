@@ -43,12 +43,30 @@ def mark_private_window_notice_shown() -> None:
     _private_window_notice_shown = True
 
 
+# The localStorage key `storage_available()` writes and removes again.
+_PROBE_KEY = "pygamine-probe"
+
+
 def _window() -> Any:
     """pygbag's `platform.window`: the browser's JavaScript `window`."""
     import platform
 
     # pygbag's platform module adds `window`; the standard library's has none.
     return platform.window  # type: ignore[attr-defined]
+
+
+def storage_available() -> bool:
+    """True when the browser lets the page keep data in localStorage. In a blocked
+    (private or sandboxed) frame `SaveStore` quietly falls back to memory, so
+    nothing it saves survives a reload; this is the one probe that tells.
+    False outside the browser (there is no `platform.window` to ask)."""
+    try:
+        storage = _window().localStorage
+        storage.setItem(_PROBE_KEY, "1")
+        storage.removeItem(_PROBE_KEY)
+    except Exception:  # JS errors surface as arbitrary exception types
+        return False
+    return True
 
 
 def open_in_new_tab(url: str) -> None:

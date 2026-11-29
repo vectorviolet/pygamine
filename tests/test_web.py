@@ -124,3 +124,20 @@ def test_is_page_focused_follows_visibility_and_window_focus(browser):
 def test_take_focus_loss_before_watch_focus_names_the_missing_call(browser):
     with pytest.raises(AssertionError, match=r"watch_focus\(\)"):
         web.take_focus_loss()
+
+
+def test_storage_available_probes_local_storage_and_cleans_up(browser):
+    assert web.storage_available()
+    assert browser.localStorage.items == {}
+
+
+def test_storage_available_is_false_when_the_browser_blocks_storage(browser):
+    browser.localStorage.blocked = True
+    assert not web.storage_available()
+
+
+def test_storage_available_is_false_off_the_web(monkeypatch):
+    import platform
+
+    monkeypatch.delattr(platform, "window", raising=False)
+    assert not web.storage_available()

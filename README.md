@@ -122,6 +122,7 @@ matching dependency entry.
 |---|---|
 | `util.utils` | `MouseInteractive`, `Anchorable`, `resolve_size`, `ANCHORS` |
 | `util.math_utils` | Vector and angle helpers |
+| `util.text_wrap` | `wrap_text` — word wrap for a pygame font (optional `max_lines` with an ellipsis, optional `break_words`) |
 | `util.spatial_grid` | `SpatialGrid` — uniform spatial hash grid; turns O(N²) neighbour/overlap queries into roughly O(N) |
 
 ### Dev tools
