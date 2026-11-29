@@ -143,6 +143,7 @@ if TYPE_CHECKING:
         packaged_data_dir as packaged_data_dir,
     )
     from pygamine.assets.version import game_version as game_version
+    from pygamine.app.notice import PillStyle as PillStyle
     from pygamine.app.version_label import (
         VersionLabel as VersionLabel,
         VersionLabelStyle as VersionLabelStyle,
@@ -250,6 +251,7 @@ _EXPORTS: dict[str, str] = {
     "game_version": "pygamine.assets.version",
     "VersionLabel": "pygamine.app.version_label",
     "VersionLabelStyle": "pygamine.app.version_label",
+    "PillStyle": "pygamine.app.notice",
     # Networking
     "Protocol": "pygamine.net.protocol",
     "ProtocolError": "pygamine.net.protocol",

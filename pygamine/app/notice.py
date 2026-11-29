@@ -56,6 +56,7 @@ class PillStyle:
     bottom_margin: int = 40  # from the pill's bottom to the screen's bottom
     max_width: int = 800  # the pill's widest size (also limited by the screen)
     max_lines: int = 2  # longer text is cut with an ellipsis
+    antialias: bool = True  # False: hard-edged, pixel-crisp text (for pixel art)
 
 
 def _break_word(font: pygame.font.Font, word: str, width: int) -> list[str]:
@@ -165,7 +166,9 @@ class BottomSlot:
         font = style.font or pygame.font.Font(None, style.font_size)
         pad_x, pad_y = style.padding
         lines = wrap_text(font, self._text, limit - 2 * pad_x, style.max_lines)
-        rendered = [font.render(line, True, style.text_color) for line in lines]
+        rendered = [
+            font.render(line, style.antialias, style.text_color) for line in lines
+        ]
         inner_w = max(image.get_width() for image in rendered)
         line_h = font.get_linesize()
         pill = pygame.Surface(
