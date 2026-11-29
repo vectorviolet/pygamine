@@ -19,7 +19,6 @@ subclass. This module needs pytest, so only test code imports it.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -51,9 +50,10 @@ class DevlogIndexChecks:
     ) -> None:
         for readme, table in index.targets(index_config):
             text = readme.read_text(encoding="utf-8")
+            name = readme.relative_to(index_config.root).as_posix()
             assert (
                 index.updated_readme(text, table, begin=index_config.begin) == text
-            ), f"{readme.name} is out of date: run {index_config.generator}"
+            ), f"{name} is out of date: run {index_config.run_hint}"
 
     def test_check_passes_on_the_game(self, index_config: DevlogIndexConfig) -> None:
         assert index.main(["check"], config=index_config) == 0
@@ -63,6 +63,7 @@ class DevlogIndexChecks:
             (index_config.devlog, index.devlog_entries(index_config.devlog)),
             (index_config.decisions, index.adr_entries(index_config.decisions)),
         ):
+            assert entries, f"no entries in {folder.name}"
             names = {p.name for p in folder.glob("*.md") if p.name != "README.md"}
             assert {e.path.name for e in entries} == names, folder.name
 
@@ -126,6 +127,13 @@ class DevlogIndexChecks:
             f"intro\n{begin}\nnew\n{index.END}\noutro\n"
         )
 
+    def test_an_end_marker_in_the_intro_is_not_the_table_end(self) -> None:
+        begin = index.begin_marker()
+        text = f"mentions {index.END} here\n{begin}\nold\n{index.END}\noutro\n"
+        assert index.updated_readme(text, "new") == (
+            f"mentions {index.END} here\n{begin}\nnew\n{index.END}\noutro\n"
+        )
+
     def test_missing_markers_name_the_readme(self) -> None:
         with pytest.raises(index.EntryError, match="docs/devlog/README.md"):
             index.updated_readme("no markers here\n", "new", "docs/devlog/README.md")
@@ -136,7 +144,7 @@ class DevlogIndexChecks:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        config = replace(index_config, root=tmp_path)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
         begin = config.begin
         _write(
             config.devlog / "2026-01-01-a.md",
@@ -162,7 +170,7 @@ class DevlogIndexChecks:
     def test_gen_writes_nothing_when_one_readme_is_invalid(
         self, index_config: DevlogIndexConfig, tmp_path: Path
     ) -> None:
-        config = replace(index_config, root=tmp_path)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
         stale = f"intro\n{config.begin}\nold\n{index.END}\n"
         _write(config.devlog / "README.md", stale)
         _write(
