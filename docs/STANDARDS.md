@@ -55,6 +55,19 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
       as required reviewer, so every deploy waits for approval and shows under Deployments.
       `BUTLER_API_KEY` is an environment secret, not a repo or org secret.
 
+## Web build
+
+- [ ] `web/main.py` is the game's browser entry point (it runs `run_async()`); it stays in the
+      game.
+- [ ] `scripts/build_web.py` is a `WebBuildConfig` and `main(CONFIG, ROOT)` from
+      `pygamine.devtools.web_build`, nothing more. No game keeps its own `web/template.tmpl`,
+      pygbag pin, PyYAML vendoring or itch.io limits check: they live in pygamine, so a fix
+      lands once. Look (logo or title text, colors) goes in the config.
+- [ ] CI runs `scripts/build_web.py --stage-only`; the release build runs it without flags
+      (pygbag, then the itch.io HTML5 limits check; `--check-limits` re-checks `build/web`).
+- [ ] The game's `tests/test_build_web.py` checks its config (the files it names exist, its
+      loader color pairs have at least 7:1 contrast), not the build itself.
+
 ## Repository
 
 - [ ] `main` ruleset: PR only, required checks green, branch up to date, no force push or
