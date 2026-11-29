@@ -17,8 +17,6 @@ from string import Formatter
 from typing import TYPE_CHECKING, Any, Callable
 from weakref import WeakSet
 
-import yaml
-
 from pygamine.util.callbacks import run_callbacks
 
 if TYPE_CHECKING:
@@ -26,6 +24,17 @@ if TYPE_CHECKING:
 
 DEFAULT_LANGUAGE = "en"
 META_KEY = "_meta"
+
+
+def _import_yaml() -> Any:
+    """Imports PyYAML on first use: the engine must import without it (web builds)."""
+    try:
+        import yaml
+    except ImportError as error:
+        raise ImportError(
+            "Loading YAML string tables with Localization.load() needs PyYAML"
+        ) from error
+    return yaml
 
 
 def placeholder_names(text: str) -> set[str]:
@@ -110,6 +119,8 @@ class Localization:
         effective language changed. On any error nothing changes. The current
         language is kept if still available, else it falls back to English.
         """
+        yaml = _import_yaml()
+
         folder = Path(folder)
         tables: dict[str, dict[str, str]] = {}
         names: dict[str, str] = {}
