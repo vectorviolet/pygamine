@@ -124,6 +124,13 @@ matching dependency entry.
 | `util.math_utils` | Vector and angle helpers |
 | `util.spatial_grid` | `SpatialGrid` — uniform spatial hash grid; turns O(N²) neighbour/overlap queries into roughly O(N) |
 
+### Dev tools
+| Module | Exports |
+|---|---|
+| `devtools.web_build` | `WebBuildConfig`, `LogoImage`, `TitleText`, `LoaderLook`, `stage`, `build`, `main` — the shared pygbag web build and loader template (ADR 0008) |
+| `devtools.smoke` | `run_briefly` — drives an `Application` through its real startup path |
+| `devtools.coverage_badge`, `devtools.mp4_converter` | the `pygamine-coverage-badge` and `pygamine-mp4-converter` commands |
+
 ### Networking
 
 GUI-free and application-agnostic — these classes move framed messages over TCP and report back via callbacks; they never hold a reference upward into application logic. Used by `standoff` (see its own docs for a worked example); most single-player projects don't need this section at all.
