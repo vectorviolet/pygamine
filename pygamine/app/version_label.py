@@ -40,6 +40,7 @@ class VersionLabelStyle:
     color: tuple[int, int, int] = (200, 200, 200)
     opacity: int = 110  # 0-255; low on purpose
     margin: int = 8  # from the screen's right and bottom edges, at ui_scale 1
+    antialias: bool = True  # False: hard-edged, pixel-crisp text (for pixel art)
 
 
 class VersionLabel:
@@ -84,13 +85,13 @@ class VersionLabel:
             size = max(1, round(style.font_size * self._ui_scale))
             margin = self._margin()
             image = pygame.font.Font(style.font_file, size).render(
-                text, True, style.color
+                text, style.antialias, style.color
             )
             # Never taller than the room under the notice pill: shrink the font.
             while size > 1 and margin + image.get_height() >= PillStyle().bottom_margin:
                 size -= 1
                 image = pygame.font.Font(style.font_file, size).render(
-                    text, True, style.color
+                    text, style.antialias, style.color
                 )
             image.set_alpha(style.opacity)
             self._image = image

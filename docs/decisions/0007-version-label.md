@@ -29,7 +29,7 @@ the version has to travel with the build.
   guess what a menu is. Small low-contrast text (16 px, light gray, opacity 110, 8 px margin),
   bottom-right. `ui_scale` multiplies size and margin (finite and positive), but the font shrinks as far as needed so the label always stays under the notice pill's row. The font renders at its final pixel size
   on the canvas, so it is crisp at any canvas size. `VersionLabelStyle` restyles it (a
-  `font_file` for the game's font).
+  `font_file` for the game's font, `antialias=False` for pixel-crisp text).
 - **Clear of the notice:** the notice pill is bottom-center and its bottom is 40 px above the
   screen's bottom; the label lives in the margin below that line, whatever the `ui_scale` (the font shrinks to fit). A game draws the label in its
   own `draw()`, before `Application` draws the notice slot (last), so a notice always wins.

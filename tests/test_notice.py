@@ -326,3 +326,33 @@ def test_assigning_the_label_style_sets_timing_and_look(clock):
     label.style = ModeLabelStyle(hold_ms=40, fade_ms=20, bottom_margin=90)
     assert (label.hold_ms, label.fade_ms) == (40, 20)
     assert label.slot.style.bottom_margin == 90
+
+
+def _pill_colors(clock, table, antialias: bool) -> set[tuple[int, int, int]]:
+    """Every color the pill draws on a flat screen, with an opaque background."""
+    style = PillStyle(
+        text_color=(255, 255, 255),
+        background=(10, 20, 30, 255),
+        antialias=antialias,
+    )
+    notice = Notice(BottomSlot(style))
+    notice.show("k", "Hello, pixels")
+    surface = pygame.Surface(SIZE)
+    surface.fill((0, 0, 0))
+    notice.slot.draw(surface)
+    return {
+        tuple(surface.get_at((x, y)))[:3]
+        for x in range(SIZE[0])
+        for y in range(SIZE[1])
+    }
+
+
+def test_pill_text_is_pixel_crisp_without_antialiasing(clock, table):
+    colors = _pill_colors(clock, table, antialias=False)
+    assert colors == {(0, 0, 0), (10, 20, 30), (255, 255, 255)}
+
+
+def test_pill_text_is_antialiased_by_default(clock, table):
+    assert PillStyle().antialias is True
+    colors = _pill_colors(clock, table, antialias=True)
+    assert len(colors - {(0, 0, 0), (10, 20, 30), (255, 255, 255)}) > 0

@@ -186,3 +186,23 @@ def test_stays_below_the_notice_pill(label, ui_scale):
     label.ui_scale = ui_scale
     pill_bottom = surface.get_height() - PillStyle().bottom_margin
     assert label.rect(surface).top > pill_bottom
+
+
+def _label_colors(label: VersionLabel, antialias: bool) -> set[tuple[int, int, int]]:
+    """Every color the label draws on a black screen, at full opacity."""
+    label.style = VersionLabelStyle(
+        color=(255, 255, 255), opacity=255, antialias=antialias
+    )
+    surface = pygame.Surface((400, 300))
+    surface.fill((0, 0, 0))
+    label.draw(surface)
+    return {tuple(surface.get_at((x, y)))[:3] for x in range(400) for y in range(300)}
+
+
+def test_label_text_is_pixel_crisp_without_antialiasing(label):
+    assert _label_colors(label, antialias=False) == {(0, 0, 0), (255, 255, 255)}
+
+
+def test_label_text_is_antialiased_by_default(label):
+    assert VersionLabelStyle().antialias is True
+    assert len(_label_colors(label, antialias=True) - {(0, 0, 0), (255, 255, 255)}) > 0
