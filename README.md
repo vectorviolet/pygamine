@@ -128,6 +128,7 @@ matching dependency entry.
 | Module | Exports |
 |---|---|
 | `devtools.web_build` | `WebBuildConfig`, `LogoImage`, `TitleText`, `LoaderLook`, `stage`, `build`, `main` — the shared pygbag web build and loader template (ADR 0008) |
+| `devtools.store`, `devtools.store_drift`, `devtools.store_testing` | `StoreConfig`, `main` — the shared itch.io store tools (`gen`, `check`, `drift`) and the shared tests for a game's store tests (ADR 0009) |
 | `devtools.smoke` | `run_briefly` — drives an `Application` through its real startup path |
 | `devtools.coverage_badge`, `devtools.mp4_converter` | the `pygamine-coverage-badge` and `pygamine-mp4-converter` commands |
 

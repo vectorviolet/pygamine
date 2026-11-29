@@ -130,6 +130,9 @@ max-statements = 25
 #
 # PLR6301 is off in tests/: its hits there are test doubles overriding engine
 # hooks (update, draw, on_enable, ...), which must stay instance methods.
+# store_testing.py holds the shared test methods games inherit: they read the class's
+# config through fixtures, but most never touch `self`, like any pytest method.
+"pygamine/devtools/store_testing.py" = ["PLR6301"]
 "tests/**" = ["ANN201", "ANN202", "ANN204", "ANN205", "ANN206", "PLR6301"]
 
 [tool.mypy]

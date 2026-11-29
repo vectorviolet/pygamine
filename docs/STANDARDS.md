@@ -68,6 +68,30 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
 - [ ] The game's `tests/test_build_web.py` checks its config (the files it names exist, its
       loader color pairs have at least 7:1 contrast), not the build itself.
 
+## Store page (itch.io)
+
+- [ ] `docs/store/store.yaml` is the one source of truth for the itch.io page: every edit-page
+      field, the description text, the media paths and the theme. Nobody edits the generated
+      files by hand.
+- [ ] `docs/store/description.html` and `docs/store/CHECKLIST.md` are generated from it by
+      `python -m pygamine.devtools.store gen`; `check` runs in CI (through the store tests)
+      and fails when they are stale or store.yaml disagrees with the repo (version, release
+      workflow channels, languages, files). A game with non-default settings keeps a small
+      `scripts/gen_store.py` with a `StoreConfig` and `main(config=CONFIG)`; no game keeps its
+      own copy of the generator.
+- [ ] `tests/test_store.py` and `tests/test_store_drift.py` are a `StoreConfig` and a subclass
+      of `StoreChecks` / `StoreDriftChecks` (`pygamine.devtools.store_testing`), plus a saved
+      copy of the live page (`tests/fixtures/itch_<game>.html`) and the game's own assertions.
+- [ ] `.github/workflows/store-drift.yml` is a weekly `schedule` (and `workflow_dispatch`)
+      caller of pygamine's reusable workflow, pinned by ref (`uses: ...@<ref>`, with
+      `pygamine-ref` set to the same ref) and with `issues: write`. It is read-only for the
+      page: it opens or updates one issue listing the fields that differ, and closes it when
+      they match.
+- [ ] No automated page edit, and why: itch.io has no API for editing a game page, and a
+      browser login would need secrets in CI. The owner pastes `description.html` and sets
+      the fields from `CHECKLIST.md` by hand.
+- [ ] The author link on the page is the owner's LinkedIn profile.
+
 ## Repository
 
 - [ ] `main` ruleset: PR only, required checks green, branch up to date, no force push or
@@ -90,7 +114,7 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
       `CONTRIBUTING.md`, `SECURITY.md`, `CREDITS.md`, `CLAUDE.md`.
 - [ ] `licenses/`: license texts of the bundled software (pygame-ce and its libraries).
 - [ ] `docs/ARCHITECTURE.md`, `docs/devlog/` (an illustrated entry per feature or design
-      decision), `docs/decisions/` (ADRs), `docs/store/` (itch.io page material).
+      decision), `docs/decisions/` (ADRs), `docs/store/` (itch.io page material, see Store page).
 
 ## Assets and licensing
 
