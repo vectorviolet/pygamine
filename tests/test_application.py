@@ -1657,3 +1657,93 @@ def test_f11_names_no_mode_on_desktop_when_the_override_changed_nothing():
     app = Stuck()
     app._handle_core_event(F11)
     assert app.mode_label.opacity() == 0
+
+
+# ── window icon ────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def icon_calls(monkeypatch) -> list[str]:
+    """Order of the DPI call, set_icon and the first set_mode()."""
+    calls: list[str] = []
+    real_set_mode = pygame.display.set_mode
+
+    def set_mode(*args, **kwargs):
+        calls.append("set_mode")
+        return real_set_mode(*args, **kwargs)
+
+    monkeypatch.setattr(
+        Application, "_set_windows_dpi_aware", staticmethod(lambda: calls.append("dpi"))
+    )
+    monkeypatch.setattr(pygame.display, "set_icon", lambda icon: calls.append("icon"))
+    monkeypatch.setattr(pygame.display, "set_mode", set_mode)
+    return calls
+
+
+def _write_icon(path):
+    pygame.image.save(pygame.Surface((8, 8)), path)
+    return path
+
+
+def test_window_icon_is_set_after_the_dpi_call_and_before_the_first_set_mode(
+    icon_calls, tmp_path
+):
+    _TrackedApp(window_icon=_write_icon(tmp_path / "icon.png"))
+
+    assert icon_calls[:3] == ["dpi", "icon", "set_mode"]
+    assert icon_calls.count("icon") == 1
+
+
+def test_window_icon_passes_the_loaded_image_to_set_icon(monkeypatch, tmp_path):
+    icons: list[pygame.Surface] = []
+    monkeypatch.setattr(pygame.display, "set_icon", icons.append)
+
+    _TrackedApp(window_icon=_write_icon(tmp_path / "icon.png"))
+
+    assert len(icons) == 1
+    assert icons[0].get_size() == (8, 8)
+
+
+def test_window_icon_accepts_a_str_path(monkeypatch, tmp_path):
+    icons: list[pygame.Surface] = []
+    monkeypatch.setattr(pygame.display, "set_icon", icons.append)
+
+    _TrackedApp(window_icon=str(_write_icon(tmp_path / "icon.png")))
+
+    assert len(icons) == 1
+
+
+def test_no_window_icon_never_calls_set_icon(icon_calls):
+    _TrackedApp()
+
+    assert "icon" not in icon_calls
+
+
+def test_missing_window_icon_file_warns_and_still_starts(icon_calls, tmp_path, caplog):
+    with caplog.at_level("WARNING", logger="pygamine.app.application"):
+        app = _TrackedApp(window_icon=tmp_path / "missing.png")
+
+    assert "icon" not in icon_calls
+    assert "missing.png" in caplog.text
+    assert app.window is not None
+
+
+def test_corrupt_window_icon_file_warns_and_still_starts(icon_calls, tmp_path, caplog):
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"not an image")
+
+    with caplog.at_level("WARNING", logger="pygamine.app.application"):
+        app = _TrackedApp(window_icon=broken)
+
+    assert "icon" not in icon_calls
+    assert "broken.png" in caplog.text
+    assert app.window is not None
+
+
+def test_window_icon_is_skipped_on_the_web(browser, monkeypatch, tmp_path):
+    calls: list[str] = []
+    monkeypatch.setattr(pygame.display, "set_icon", lambda icon: calls.append("icon"))
+
+    _TrackedApp(window_icon=_write_icon(tmp_path / "icon.png"))
+
+    assert calls == []

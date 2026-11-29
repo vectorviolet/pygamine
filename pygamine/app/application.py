@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from pathlib import Path
 from typing import Generic, TypeVar, overload
 import sys
 import pygame
@@ -27,6 +29,8 @@ from pygamine.app.notice import (
 )
 
 _T = TypeVar("_T")
+
+logger = logging.getLogger(__name__)
 
 # How long a web fullscreen request may stay pending without the browser
 # reporting anything, in ms.
@@ -91,7 +95,12 @@ class Application:
         render_scale: float = 1.0,
         fixed_aspect: bool = False,
         private_window_notice: bool = True,
+        window_icon: str | Path | None = None,
     ) -> None:
+        """`window_icon`: an image file for the window and taskbar icon, set before the
+        first window exists. A relative path resolves against the current working
+        directory, so pass an absolute one, e.g. built with
+        `pygamine.resource_path(...)`."""
         self._is_running = False
         self._fps = fps
         self._is_in_debug_mode = False
@@ -106,24 +115,16 @@ class Application:
         self.splash: SplashScreen | None = None
 
         self.init_pygame()
+        # After the DPI call in init_pygame() and before the first set_mode()
+        # (X11 and macOS only apply an icon set before then).
+        if window_icon is not None and not web.is_web():
+            self._set_window_icon(window_icon)
         # Pressed state of every key, refreshed each frame by _listen_inputs();
         # read here once so it exists before the first frame (e.g. during the
         # splash).
         self.keys = pygame.key.get_pressed()
         self.set_title(title)
-        # Set before the Display exists: the first set_fullscreen() below fires
-        # on_canvas_resized(), where a subclass may already read window_mode.
-        # Names the new window mode after F11; see ModeLabel for turning it off
-        # (`mode_label.enabled = False`) or restyling it (`mode_label.style`).
-        # Both show in one bottom-center slot (the newest wins); restyle the
-        # pill for both with `notice_slot.style`. See pygamine.app.notice.
-        self.notice_slot = BottomSlot()
-        self.mode_label = ModeLabel(slot=self.notice_slot)
-        # `notice.show(key, fallback)` shows a short localized message.
-        self.notice = Notice(self.notice_slot)
-        # The bottom-right version label: off until a game enables it, and it
-        # draws only where the game calls `version_label.draw()` (its menus).
-        self.version_label = VersionLabel()
+        self._create_notices()
         # Web only, `private_window_notice=False` turns it off: the first frame
         # shows it (the game's language files are loaded by then), once per
         # page load even if a second Application is created.
@@ -170,6 +171,30 @@ class Application:
         Application._set_windows_dpi_aware()
         pygame.init()
         mixer.init()
+
+    def _create_notices(self) -> None:
+        # Set before the Display exists: the first set_fullscreen() below fires
+        # on_canvas_resized(), where a subclass may already read window_mode.
+        # Names the new window mode after F11; see ModeLabel for turning it off
+        # (`mode_label.enabled = False`) or restyling it (`mode_label.style`).
+        # Both show in one bottom-center slot (the newest wins); restyle the
+        # pill for both with `notice_slot.style`. See pygamine.app.notice.
+        self.notice_slot = BottomSlot()
+        self.mode_label = ModeLabel(slot=self.notice_slot)
+        # `notice.show(key, fallback)` shows a short localized message.
+        self.notice = Notice(self.notice_slot)
+        # The bottom-right version label: off until a game enables it, and it
+        # draws only where the game calls `version_label.draw()` (its menus).
+        self.version_label = VersionLabel()
+
+    @staticmethod
+    def _set_window_icon(path: str | Path) -> None:
+        """Set the window and taskbar icon. A missing or unreadable file only costs the
+        icon, so it is logged and the default one stays."""
+        try:
+            pygame.display.set_icon(pygame.image.load(path))
+        except (OSError, pygame.error) as error:
+            logger.warning("Could not set the window icon %s: %s", path, error)
 
     @staticmethod
     def _set_windows_dpi_aware() -> None:
