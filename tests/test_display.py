@@ -188,6 +188,20 @@ def test_render_scale_resizes_canvas_and_updates_mouse_scale():
     assert recorder.sizes == [half]
 
 
+def test_mouse_hardware_cursor_is_rebuilt_when_display_scale_changes(monkeypatch):
+    calls = []
+    monkeypatch.setattr(pygame.mouse, "set_cursor", calls.append)
+    display, _ = _make()
+    display.set_fullscreen()
+    image = pygame.Surface((8, 8), pygame.SRCALPHA)
+    display.mouse.set_cursors({"a": (image, (1, 1))}, software=False, initial="a")
+    count = len(calls)
+    display.set_render_scale(0.5)
+    assert len(calls) == count + 1
+    expected = round(8 * display.mouse.cursor_scale_factor)
+    assert calls[-1].data[1].get_size() == (expected, expected)
+
+
 def test_fixed_aspect_locks_canvas_and_offsets_mouse():
     display, recorder = _make(fixed_aspect=True)
     display.set_fullscreen()
