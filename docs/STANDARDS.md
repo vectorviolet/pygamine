@@ -121,7 +121,8 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
       decision), `docs/decisions/` (ADRs), `docs/store/` (itch.io page material, see Store page).
 - [ ] The index tables in `docs/devlog/README.md` and `docs/decisions/README.md` are generated
       from the entry files (each carries an `<!-- index | refs: ... -->` comment) by
-      `python -m pygamine.devtools.devlog_index gen`; `check` runs in CI through
+      `python -m pygamine.devtools.devlog_index gen` (run from the repo root, nothing else to
+      pass; the README markers name that command once the game's script is gone); `check` runs in CI through
       `tests/test_devlog_index.py`, which is a `DevlogIndexConfig` and a subclass of
       `DevlogIndexChecks` (`pygamine.devtools.devlog_index_testing`). No game keeps its own
       `scripts/gen_devlog_index.py`; a game with non-default settings keeps a small one with

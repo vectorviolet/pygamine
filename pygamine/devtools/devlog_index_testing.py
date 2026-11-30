@@ -144,7 +144,7 @@ class DevlogIndexChecks:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator_text)
         begin = config.begin
         _write(
             config.devlog / "2026-01-01-a.md",
@@ -170,7 +170,7 @@ class DevlogIndexChecks:
     def test_gen_writes_nothing_when_one_readme_is_invalid(
         self, index_config: DevlogIndexConfig, tmp_path: Path
     ) -> None:
-        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator_text)
         stale = f"intro\n{config.begin}\nold\n{index.END}\n"
         _write(config.devlog / "README.md", stale)
         _write(
