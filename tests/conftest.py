@@ -81,11 +81,28 @@ class FakeDocument:
         self.fullscreenElement = None
 
 
+class FakeStorage:
+    """The page's `localStorage`; `blocked` makes it throw like a sandboxed frame."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, str] = {}
+        self.blocked = False
+
+    def setItem(self, key: str, value: str) -> None:
+        if self.blocked:
+            raise RuntimeError("SecurityError")
+        self.items[key] = value
+
+    def removeItem(self, key: str) -> None:
+        self.items.pop(key, None)
+
+
 class FakeWindow:
     """pygbag's `platform.window`, recording what the game asks of the page."""
 
     def __init__(self) -> None:
         self.document = FakeDocument()
+        self.localStorage = FakeStorage()
         self.opened: list[tuple[str, str]] = []
         self.evals: list[str] = []
         # Fullscreen requests (True = enter) the game made, and the ones the

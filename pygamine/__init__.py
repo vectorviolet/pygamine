@@ -134,6 +134,8 @@ if TYPE_CHECKING:
         DatabaseError as DatabaseError,
     )
     from pygamine.util.spatial_grid import SpatialGrid as SpatialGrid
+    from pygamine.util.text_wrap import wrap_text as wrap_text
+    from pygamine.web import storage_available as storage_available
     from pygamine.util.blend import ALPHA_BLIT as ALPHA_BLIT
     from pygamine.assets.tiledmap import TiledMap as TiledMap
     from pygamine.assets.paths import (
@@ -243,6 +245,8 @@ _EXPORTS: dict[str, str] = {
     "Database": "pygamine.assets.database",
     "DatabaseError": "pygamine.assets.database",
     "SpatialGrid": "pygamine.util.spatial_grid",
+    "wrap_text": "pygamine.util.text_wrap",
+    "storage_available": "pygamine.web",
     "TiledMap": "pygamine.assets.tiledmap",
     "resource_root": "pygamine.assets.paths",
     "resource_path": "pygamine.assets.paths",

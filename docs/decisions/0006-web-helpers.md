@@ -16,9 +16,9 @@ in it.
   `platform.window` (a shared `browser` fixture with a fake page, in `tests/conftest.py`).
   Helpers: `is_web`, `open_in_new_tab`, `is_fullscreen`, `watch_fullscreen`, `set_fullscreen`, `toggle_fullscreen`, `take_fullscreen_change`,
   `take_fullscreen_failure`, and the focus helpers `watch_focus`, `take_focus_loss`,
-  `is_page_focused`. Game-specific helpers (highrise's `storage_available`, `show_notice`) stay
-  in the games. It is a plain submodule (`from pygamine import web`), not a lazy top-level
-  export.
+  `is_page_focused`, and `storage_available` (can the page keep localStorage; added for #82, also
+  exported as `pygamine.storage_available`). Game-specific helpers (`show_notice`) stay
+  in the games. It is a plain submodule (`from pygamine import web`).
 - **Fullscreen is a request:** a browser answers `requestFullscreen()` later, or refuses. So
   `set_fullscreen(on)` only asks; `is_fullscreen()` is the browser's real state. The calls go
   through a page script, installed once at startup (`watch_fullscreen()`, which `Application`

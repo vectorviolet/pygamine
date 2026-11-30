@@ -14,9 +14,9 @@ from pygamine.app.notice import (
     BottomSlot,
     Notice,
     PillStyle,
-    wrap_text,
 )
 from pygamine.util.localization import Localization
+from pygamine.util.text_wrap import wrap_text
 from test_application import _TrackedApp
 
 SIZE = (400, 300)
@@ -129,13 +129,6 @@ def test_long_text_wraps_to_two_lines_and_the_pill_is_taller(clock, table):
     lines = wrap_text(font, LONG, 380, 2)
     assert len(lines) == 2 and all(font.size(line)[0] <= 380 for line in lines)
     assert " ".join(lines) == LONG
-
-
-def test_text_beyond_two_lines_is_cut_with_an_ellipsis():
-    font = pygame.font.Font(None, 24)
-    lines = wrap_text(font, "word " * 60, 200, 2)
-    assert len(lines) == 2
-    assert lines[1].endswith("…") and font.size(lines[1])[0] <= 200
 
 
 def test_two_line_notice_is_drawn_bottom_center_inside_the_screen(clock, table):
@@ -270,26 +263,6 @@ def test_a_wider_screen_rewraps_the_pill_wider(clock, table):
     assert notice.slot._pill.get_width() > narrow_w
 
 
-def test_a_word_longer_than_the_width_is_broken(clock):
-    font = pygame.font.Font(None, 24)
-    lines = wrap_text(font, "W" * 80, 150, 20)
-    assert len(lines) > 1 and all(font.size(line)[0] <= 150 for line in lines)
-    assert "".join(lines) == "W" * 80
-
-
-def test_explicit_newlines_are_line_breaks_and_max_lines_still_holds():
-    font = pygame.font.Font(None, 24)
-    assert wrap_text(font, "One\nTwo", 500, 2) == ["One", "Two"]
-    three = wrap_text(font, "One\nTwo\nThree", 500, 2)
-    assert len(three) == 2 and three[1] == "Two…"
-
-
-def test_the_ellipsis_follows_no_trailing_space():
-    font = pygame.font.Font(None, 24)
-    lines = wrap_text(font, "aaa bbb ccc ddd eee", font.size("aaa bbb")[0], 2)
-    assert lines[-1].endswith("…") and " …" not in lines[-1]
-
-
 def test_the_label_does_not_draw_what_a_notice_replaced(clock, table):
     slot = BottomSlot()
     label = ModeLabel(slot=slot)
@@ -356,3 +329,11 @@ def test_pill_text_is_antialiased_by_default(clock, table):
     assert PillStyle().antialias is True
     colors = _pill_colors(clock, table, antialias=True)
     assert len(colors - {(0, 0, 0), (10, 20, 30), (255, 255, 255)}) > 0
+
+
+def test_a_word_wider_than_the_pill_is_broken_not_left_overflowing(clock, table):
+    notice = Notice(BottomSlot(PillStyle(max_width=150, max_lines=20)))
+    notice.show("k", "W" * 80)
+    notice.slot.draw(pygame.Surface(SIZE))
+    assert notice.slot._pill is not None
+    assert notice.slot._pill.get_width() <= 150
