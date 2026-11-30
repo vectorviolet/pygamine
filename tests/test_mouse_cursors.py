@@ -18,7 +18,7 @@ def set_cursor_calls(monkeypatch):
     calls: list[pygame.cursors.Cursor] = []
     monkeypatch.setattr(pygame.mouse, "set_cursor", calls.append)
     yield calls
-    Mouse.set_cursor_visible(True)
+    pygame.mouse.set_visible(True)
 
 
 def _image(width, height, color=(255, 0, 0, 255)):
@@ -265,7 +265,7 @@ def test_software_path_draws_nothing_without_state(set_cursor_calls):
 def test_software_path_draws_nothing_when_hidden(set_cursor_calls):
     mouse = Mouse()
     mouse.set_cursors(_states(), software=True, initial="normal")
-    Mouse.set_cursor_visible(False)
+    mouse.set_cursor_visible(False)
     window = pygame.Surface((100, 100), pygame.SRCALPHA)
     mouse.draw(window)
     assert window.get_bounding_rect().size == (0, 0)
@@ -280,8 +280,93 @@ def test_software_path_back_to_system_cursor_shows_os_cursor(set_cursor_calls):
 
 
 def test_hidden_cursor_stays_hidden_when_state_changes(set_cursor_calls):
-    Mouse.set_cursor_visible(False)
     mouse = Mouse()
+    mouse.set_cursor_visible(False)
     mouse.set_cursors(_states(), software=True, initial="normal")
     mouse.set_cursor_state(None)
     assert pygame.mouse.get_visible() is False
+
+
+# -- regressions from review ------------------------------------------------
+
+
+def test_second_set_cursors_without_initial_restores_the_arrow(set_cursor_calls):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=False, initial="normal")
+    mouse.set_cursors(_states(), software=False)
+    assert set_cursor_calls[-1].type == "system"
+
+
+def test_same_state_name_after_set_cursors_uses_the_new_image(set_cursor_calls):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=False, initial="normal")
+    mouse.set_cursors(
+        {"normal": (_image(4, 4), (0, 0))}, software=False, initial="normal"
+    )
+    assert _surface(set_cursor_calls[-1]).get_size() == (4, 4)
+
+
+def test_showing_the_cursor_again_keeps_os_cursor_hidden_on_software_path(
+    set_cursor_calls,
+):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=True, initial="normal")
+    mouse.set_cursor_visible(False)
+    mouse.set_cursor_visible(True)
+    assert pygame.mouse.get_visible() is False  # the software image is drawn
+    window = pygame.Surface((100, 100), pygame.SRCALPHA)
+    mouse.position = (50, 60)
+    mouse.draw(window)
+    assert window.get_at((48, 57)) == (255, 0, 0, 255)
+
+
+def test_showing_the_cursor_with_no_state_shows_the_system_cursor(set_cursor_calls):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=True)
+    mouse.set_cursor_visible(False)
+    mouse.set_cursor_visible(True)
+    assert pygame.mouse.get_visible() is True
+
+
+def test_hardware_to_software_switch_resets_arrow_and_hides_os_cursor(set_cursor_calls):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=False, initial="normal")
+    mouse.set_cursors(_states(), software=True, initial="normal")
+    assert set_cursor_calls[-1].type == "system"
+    assert pygame.mouse.get_visible() is False
+
+
+def test_software_to_hardware_switch_shows_os_cursor(set_cursor_calls):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=True, initial="normal")
+    mouse.set_cursors(_states(), software=False, initial="normal")
+    assert pygame.mouse.get_visible() is True
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+
+
+def test_hardware_cursor_waits_for_the_display(set_cursor_calls, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(pygame.display, "get_init", lambda: False)
+        mouse = Mouse()
+        mouse.set_cursors(_states(), software=False, initial="normal")
+        mouse.update()
+        assert set_cursor_calls == []
+    mouse.update()
+    assert len(set_cursor_calls) == 1
+    assert _hotspot(set_cursor_calls[0]) == (2, 3)
+
+
+def test_hardware_failure_falls_back_to_software_with_warning(monkeypatch, caplog):
+    def refuse(cursor):
+        raise pygame.error("no color cursors")
+
+    monkeypatch.setattr(pygame.mouse, "set_cursor", refuse)
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=False, initial="normal")
+    assert "no color cursors" in caplog.text
+    assert pygame.mouse.get_visible() is False
+    mouse.position = (50, 60)
+    window = pygame.Surface((100, 100), pygame.SRCALPHA)
+    mouse.draw(window)
+    assert window.get_at((48, 57)) == (255, 0, 0, 255)
+    pygame.mouse.set_visible(True)

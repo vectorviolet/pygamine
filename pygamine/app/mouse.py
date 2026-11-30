@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from os import PathLike
 from typing import NamedTuple
@@ -8,6 +9,12 @@ import pygame
 
 from pygamine import web
 from pygamine.ecs.game_object import GameObject
+
+
+logger = logging.getLogger(__name__)
+
+# `Mouse._applied` before the OS cursor was touched; matches no real key.
+_UNKNOWN: tuple[int, str, float] = (-1, "", 0.0)
 
 
 class _CursorState(NamedTuple):
@@ -33,9 +40,6 @@ class Mouse:
     (see `set_cursors()`), so one API works everywhere.
     """
 
-    # Shared by every Mouse: the OS cursor is one global thing.
-    _visible = True
-
     def __init__(self, tile_size=None) -> None:
         self.position: tuple[float, float] = (0, 0)
         self.tile_size = tile_size
@@ -51,6 +55,7 @@ class Mouse:
         # fullscreened on a 16:9 monitor) -- (0, 0) otherwise, a no-op.
         self.offset = (0.0, 0.0)
 
+        self._visible = True
         # named cursor states, see set_cursors()
         self._states: dict[str, _CursorState] = {}
         self._state: str | None = None
@@ -60,19 +65,22 @@ class Mouse:
         # hardware cursors built for `_built_factor`, by state name
         self._cursor_cache: dict[str, pygame.cursors.Cursor] = {}
         self._built_factor = 1.0
-        # what the OS cursor currently shows: (state, factor), None = unknown
-        self._applied: tuple[str, float] | None = None
+        # what the OS cursor shows: (generation, state, factor) of the last
+        # custom cursor set, None for the system arrow, _UNKNOWN before any
+        # call. The generation changes with every set_cursors().
+        self._applied: tuple[int, str, float] | None = _UNKNOWN
+        self._generation = 0
 
         if self.tile_size:
             self.tile_pos = (0, 0)
 
-    @classmethod
-    def set_cursor_visible(cls, value: bool = True) -> None:
+    def set_cursor_visible(self, value: bool = True) -> None:
         """Show or hide the cursor, a software named state included. `True`
         shows the game's cursor again: the active named state, or the system
-        cursor when there is none. Works on the class or an instance."""
-        cls._visible = value
-        pygame.mouse.set_visible(value)
+        cursor when there is none. An instance method: it needs the
+        Mouse to know which cursor path is active."""
+        self._visible = value
+        self._apply_visibility()
 
     @property
     def scale(self) -> tuple[float, float]:
@@ -144,7 +152,11 @@ class Mouse:
 
         Raises ValueError, leaving the old states untouched, for an empty
         mapping, a hotspot outside its image, or an unknown `initial`. An
-        image path that can't be loaded raises `pygame.error`."""
+        image path that can't be loaded raises `pygame.error`.
+
+        The hardware cursor is applied once the display exists (`update()`
+        retries until then). If the OS refuses it (`pygame.error`), this
+        Mouse logs a warning and uses the software path from then on."""
         if not states:
             raise ValueError("set_cursors() needs at least one state")
         loaded: dict[str, _CursorState] = {}
@@ -169,7 +181,7 @@ class Mouse:
         self._native_size = native_size
         self._software = web.is_web() if software is None else software
         self._cursor_cache = {}
-        self._applied = None
+        self._generation += 1
         self._state = initial
         self._refresh_cursor()
 
@@ -196,34 +208,55 @@ class Mouse:
             hot_y = min(size[1] - 1, round(hot_y * factor))
         return pygame.cursors.Cursor((hot_x, hot_y), image)
 
+    def _apply_visibility(self) -> None:
+        """The one place that decides whether the OS cursor is shown: only
+        when the game wants a cursor and the software path isn't drawing one."""
+        software_drawing = self._software and self._state is not None
+        pygame.mouse.set_visible(self._visible and not software_drawing)
+
     def _refresh_cursor(self) -> None:
-        """Make the OS cursor match the active state and the current scale,
-        calling `pygame.mouse.set_cursor` only when either changed."""
+        """Make the OS cursor (image and visibility) match the active state,
+        the path (hardware or software) and the current scale, calling
+        `pygame.mouse.set_cursor` only when something changed. The hardware
+        cursor waits for the display; if creating or setting one fails, this
+        Mouse switches to the software path for good (with a warning)."""
         if not self._states:
             return
+        if not self._software:
+            if not pygame.display.get_init():
+                return  # update() applies it once the display exists
+            try:
+                self._apply_hardware_cursor()
+            except pygame.error as error:
+                logger.warning(
+                    "Hardware cursor unavailable (%s); using the software cursor",
+                    error,
+                )
+                self._software = True
+        if self._software and self._applied not in (None, _UNKNOWN):
+            # left the hardware path: don't keep a stale game image on the OS
+            # cursor. Only reached with a real display (a custom cursor was set).
+            pygame.mouse.set_cursor(pygame.cursors.Cursor(pygame.SYSTEM_CURSOR_ARROW))
+            self._applied = None
+        self._apply_visibility()
+
+    def _apply_hardware_cursor(self) -> None:
         name = self._state
-        if self._software:
-            # draw() shows the image; keep the OS cursor out of the way while
-            # a state is active (the game's own hide request stays in force).
-            if self._visible:
-                pygame.mouse.set_visible(name is None)
-            return
         factor = self.cursor_scale_factor
         if factor != self._built_factor:
             self._built_factor = factor
             self._cursor_cache = {}
-            self._applied = None
-        key = None if name is None else (name, factor)
-        if key == self._applied:
-            return
+        key = None if name is None else (self._generation, name, factor)
+        if key == self._applied or (key is None and self._applied == _UNKNOWN):
+            return  # nothing changed, or the untouched system cursor stays
         if name is None:
             pygame.mouse.set_cursor(pygame.cursors.Cursor(pygame.SYSTEM_CURSOR_ARROW))
         else:
             cursor = self._cursor_cache.get(name)
             if cursor is None:
                 cursor = self._build_cursor(self._states[name])
-                self._cursor_cache[name] = cursor
             pygame.mouse.set_cursor(cursor)
+            self._cursor_cache[name] = cursor
         self._applied = key
 
     def set_cursor_image(self, image) -> None:
@@ -232,6 +265,7 @@ class Mouse:
         self.cursor = image
 
     def update(self) -> None:
+        self._refresh_cursor()  # applies a cursor that waited for the display
         raw_x, raw_y = pygame.mouse.get_pos()
         scale_x, scale_y = self.scale
         offset_x, offset_y = self.offset

@@ -46,9 +46,10 @@ def test_construction_with_tile_size_initializes_tile_pos():
 
 
 def test_set_cursor_visible_toggles_the_real_os_cursor():
-    Mouse.set_cursor_visible(False)
+    mouse = Mouse()
+    mouse.set_cursor_visible(False)
     assert pygame.mouse.get_visible() is False
-    Mouse.set_cursor_visible(True)
+    mouse.set_cursor_visible(True)
     assert pygame.mouse.get_visible() is True
 
 

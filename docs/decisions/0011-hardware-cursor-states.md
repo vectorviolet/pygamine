@@ -33,9 +33,16 @@ game draws at its design resolution and is scaled to the window.
   means: hardware on desktop, software on the web. The software path blits the state image at
   the mouse position minus the hotspot in `Mouse.draw()`, at design size, and hides the system
   cursor. Passing `software=False` on the web is the switch to try the hardware cursor there.
-- **Visibility**: `set_cursor_visible` became a classmethod (still callable on the class or an
-  instance) that remembers the request. `False` hides the OS cursor and the software state;
-  `True` shows the game's cursor again. Nothing is needed on quit: the OS restores the system
+- **Visibility**: `set_cursor_visible` stays an instance method and remembers the request. The
+  OS cursor's visibility is decided in one place (`_apply_visibility`) from (requested visible,
+  path, active state): hidden while the software path draws a state, otherwise as requested.
+  `False` hides the OS cursor and the software state; `True` shows the game's cursor again.
+  Switching path with a new `set_cursors()` first puts the system arrow back (so a stale game
+  image never stays on the OS cursor), then re-derives visibility.
+- **Failure and timing**: the hardware cursor is applied once `pygame.display` is initialized
+  (`update()` retries until then). If creating or setting it raises `pygame.error` (SDL refusing
+  color cursors, e.g. during a mode switch), that Mouse logs a warning and uses the software
+  path from then on, so the cursor is never left half-applied. Nothing is needed on quit: the OS restores the system
   cursor when the process ends.
 - **`set_cursor_image` stays** as the software path for cursors that animate, rotate or are
   composited into the frame.
