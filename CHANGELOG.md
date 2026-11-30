@@ -41,6 +41,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Changed
 
+- `DevlogIndexConfig.generator` is now `str | None` (default `None`); the resolved name is the new property `generator_text`, so read that instead of `generator`. `DevlogIndexConfig` also resolves `root` to an absolute path, and `begin_marker()` and `updated_readme(begin=...)` now take the marker or generator name explicitly instead of defaulting to the script's. No game reads `.generator` today; they only pass `generator=` (#88).
 - `wrap_text` moved from `pygamine.app.notice` to `pygamine.util.text_wrap` (exported as `pygamine.wrap_text`); it keeps a word wider than the width whole unless `break_words=True` (#82).
 
 ## [1.0.0] — 2026-11-11

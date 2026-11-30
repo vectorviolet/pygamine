@@ -21,7 +21,8 @@ dictionary misses). A fix had to be made four times.
   under the root, so every committed README stays byte-identical (the same rule as ADR 0009),
   and `python -m pygamine.devtools.devlog_index gen` if it doesn't. So a game that drops its
   script runs the short command and `DevlogIndexConfig(root=ROOT)`, with no generator string
-  to repeat, and gets the marker its README already has. An explicit `--generator` or
+  to repeat. The marker changes when the script goes, so the PR that deletes
+  `scripts/gen_devlog_index.py` runs `gen` once and commits both READMEs. An explicit `--generator` or
   `generator=` still wins. The marker text is separate from the command the stale-file message
   suggests: that is the game's own script when it exists under the root, else the module
   command. The folders are relative to the root; an absolute folder raises `ValueError`.

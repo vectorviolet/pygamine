@@ -119,6 +119,19 @@ def test_default_generator_is_the_script_while_it_exists(tmp_path: Path) -> None
     )
 
 
+def test_root_is_made_absolute_so_the_default_ignores_the_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    game = tmp_path / "game"
+    _write(game / index.DEFAULT_GENERATOR, "")
+    monkeypatch.chdir(tmp_path)
+    config = DevlogIndexConfig(root=Path("game"))
+    assert config.root == game.resolve()
+    monkeypatch.chdir(game / "scripts")
+    assert config.generator_text == index.DEFAULT_GENERATOR
+    assert config.run_hint == index.DEFAULT_GENERATOR
+
+
 def test_explicit_generator_wins_over_the_script(tmp_path: Path) -> None:
     _write(tmp_path / index.DEFAULT_GENERATOR, "")
     config = DevlogIndexConfig(root=tmp_path, generator=index.MODULE_COMMAND)
