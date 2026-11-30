@@ -74,6 +74,9 @@ ALWAYS_VENDORED = ("yaml",)
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING")
 # Paths relative to pygamine's package that the web build never reads.
 EXCLUDED_PYGAMINE = (
+    # Build, test and CI tools: nothing in the engine imports them at runtime, and the
+    # `*_testing` modules import pytest.
+    "devtools",
     "branding/vectorviolet/splash",  # video frames of the splash screen
     "branding/vectorviolet/splash.ogg",
 )

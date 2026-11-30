@@ -121,22 +121,27 @@ class DevlogIndexChecks:
             index.devlog_entries(tmp_path)
 
     def test_updated_readme_replaces_only_between_markers(self) -> None:
-        begin = index.begin_marker()
+        begin = index.begin_marker(index.MODULE_COMMAND)
         text = f"intro\n{begin}\nold\n{index.END}\noutro\n"
-        assert index.updated_readme(text, "new") == (
+        assert index.updated_readme(text, "new", begin=begin) == (
             f"intro\n{begin}\nnew\n{index.END}\noutro\n"
         )
 
     def test_an_end_marker_in_the_intro_is_not_the_table_end(self) -> None:
-        begin = index.begin_marker()
+        begin = index.begin_marker(index.MODULE_COMMAND)
         text = f"mentions {index.END} here\n{begin}\nold\n{index.END}\noutro\n"
-        assert index.updated_readme(text, "new") == (
+        assert index.updated_readme(text, "new", begin=begin) == (
             f"mentions {index.END} here\n{begin}\nnew\n{index.END}\noutro\n"
         )
 
     def test_missing_markers_name_the_readme(self) -> None:
         with pytest.raises(index.EntryError, match="docs/devlog/README.md"):
-            index.updated_readme("no markers here\n", "new", "docs/devlog/README.md")
+            index.updated_readme(
+                "no markers here\n",
+                "new",
+                "docs/devlog/README.md",
+                begin=index.begin_marker(index.MODULE_COMMAND),
+            )
 
     def test_gen_rewrites_a_stale_table_and_check_never_writes(
         self,
@@ -144,7 +149,7 @@ class DevlogIndexChecks:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator_text)
         begin = config.begin
         _write(
             config.devlog / "2026-01-01-a.md",
@@ -170,7 +175,7 @@ class DevlogIndexChecks:
     def test_gen_writes_nothing_when_one_readme_is_invalid(
         self, index_config: DevlogIndexConfig, tmp_path: Path
     ) -> None:
-        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator)
+        config = DevlogIndexConfig(root=tmp_path, generator=index_config.generator_text)
         stale = f"intro\n{config.begin}\nold\n{index.END}\n"
         _write(config.devlog / "README.md", stale)
         _write(

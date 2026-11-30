@@ -44,6 +44,8 @@ def game(tmp_path: Path) -> Path:
     _write(root / "src" / "settings.py", "A = 1")
     pyg = root / "src" / "pygamine" / "pygamine"
     _write(pyg / "__init__.py", "")
+    _write(pyg / "devtools" / "web_build.py", "tool")
+    _write(pyg / "devtools" / "store_testing.py", "import pytest")
     _write(pyg / "licenses" / "zlib.txt", "zlib license")
     _write(pyg / "branding" / "vectorviolet" / "logo.png", b"logo")
     _write(pyg / "branding" / "vectorviolet" / "splash" / "0001.png", b"frame")
@@ -99,6 +101,7 @@ def test_stage_leaves_out_everything_the_browser_never_uses(game, config):
     assert not any("__pycache__" in f or f.endswith(".pyc") for f in files)
     assert not any("/tests/" in f for f in files)
     assert not any("splash" in f for f in files)
+    assert not any("pygamine/devtools" in f for f in files)
     assert "assets/images/icon/icon_64.png" not in files
     assert "assets/maps/editor.tiled-project" not in files
     assert not any(f.startswith(("docs/", "CREDITS")) for f in files)
