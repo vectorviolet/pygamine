@@ -86,3 +86,19 @@ def test_without_max_lines_every_line_is_returned(font):
 def test_max_lines_below_one_is_refused(font):
     with pytest.raises(ValueError):
         wrap_text(font, "text", 100, 0)
+
+
+def test_the_ellipsis_never_stands_alone_after_a_blank_line(font):
+    assert wrap_text(font, "Title\n\nBody text", 500, 2) == ["Title…"]
+
+
+def test_a_very_long_word_is_cut_into_pieces_that_fit_and_rejoin(font):
+    word = "Wi" * 400
+    lines = wrap_text(font, word, 150, break_words=True)
+    assert all(font.size(line)[0] <= 150 for line in lines)
+    assert "".join(lines) == word
+    # Each piece is as long as it can be: adding the next character overflows.
+    rest = word
+    for line in lines[:-1]:
+        rest = rest[len(line) :]
+        assert font.size(line + rest[0])[0] > 150

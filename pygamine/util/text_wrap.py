@@ -14,9 +14,15 @@ def _break_word(font: pygame.font.Font, word: str, width: int) -> list[str]:
     character wider than `width` stays whole)."""
     pieces: list[str] = []
     while font.size(word)[0] > width and len(word) > 1:
-        cut = len(word) - 1
-        while cut > 1 and font.size(word[:cut])[0] > width:
-            cut -= 1
+        # The largest cut that fits (at least 1), by binary search.
+        low, high = 1, len(word) - 1
+        while low < high:
+            mid = (low + high + 1) // 2
+            if font.size(word[:mid])[0] > width:
+                high = mid - 1
+            else:
+                low = mid
+        cut = low
         pieces.append(word[:cut])
         word = word[cut:]
     return pieces + [word]
@@ -74,6 +80,8 @@ def wrap_text(
         lines.pop()
     if max_lines is not None and len(lines) > max_lines:
         lines = lines[:max_lines]
+        while len(lines) > 1 and not lines[-1]:
+            lines.pop()  # no lone ellipsis after a blank line
         last = lines[-1].rstrip() + "…"
         while len(last) > 1 and font.size(last)[0] > width:
             last = last[:-2].rstrip() + "…"
