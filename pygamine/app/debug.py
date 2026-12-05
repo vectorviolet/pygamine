@@ -110,9 +110,15 @@ class Debug:
         """A font created once per (name, size, system) and reused: creating
         one (`SysFont` scans the installed fonts) every frame is slow. With
         `system=False` `name` is a font file path (`None`: pygame's default
-        font); with `system=True` it is a system font name, e.g. "Consolas"."""
+        font); with `system=True` it is a system font name, e.g. "Consolas". A cached font that `pygame.quit()` made unusable
+        is created again."""
         key = (name, size, system)
         font = Debug._fonts.get(key)
+        if font is not None:
+            try:
+                font.get_height()  # raises once pygame.font has been quit
+            except pygame.error:
+                font = None
         if font is None:
             if system:
                 font = pygame.font.SysFont(name, size)

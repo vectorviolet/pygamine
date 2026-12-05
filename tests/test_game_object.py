@@ -562,6 +562,33 @@ def test_dispatch_on_enable_and_on_disable_reach_components():
     assert log == ["off", "on"]
 
 
+def test_dispatch_sees_a_method_patched_on_the_class_between_frames(
+    fake_ticks, monkeypatch
+):
+    log = []
+    rec = _recorder(log, "a")
+    go = GameObject()
+    go.add_component(rec)
+    go.update()  # warms the cache
+
+    monkeypatch.setattr(rec, "update", lambda self: log.append("patched"))
+    go.update()
+
+    assert log == ["a", "patched"]
+
+
+def test_dispatch_sees_a_method_patched_on_the_instance_between_frames(fake_ticks):
+    log = []
+    go = GameObject()
+    comp = go.add_component(_recorder(log, "a"))
+    go.update()
+
+    comp.update = lambda: log.append("patched")  # type: ignore[method-assign]
+    go.update()
+
+    assert log == ["a", "patched"]
+
+
 def test_dispatch_cache_is_per_object():
     log = []
     first, second = GameObject(), GameObject()

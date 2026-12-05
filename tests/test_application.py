@@ -689,6 +689,18 @@ def test_frame_draws_the_frame_stats_panel_only_in_debug_mode():
     assert app.draw_debug_calls == 1  # the game's own hook still runs
 
 
+def test_frame_draws_the_mouse_on_top_of_the_debug_panels():
+    order = []
+    app = _TrackedApp()
+    app._is_in_debug_mode = True
+    app.draw_debug = lambda: order.append("debug")  # type: ignore[method-assign]
+    app.draw_mouse = lambda: order.append("mouse")  # type: ignore[method-assign]
+
+    app._frame()
+
+    assert order == ["debug", "mouse"]
+
+
 def test_f11_calls_set_borderless_fullscreen_when_currently_fullscreen():
     """__init__ ends by calling set_fullscreen(), so _window_mode is already
     "fullscreen" at construction -- the first F11 press must advance to

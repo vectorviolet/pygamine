@@ -490,10 +490,10 @@ class Application:
         self._handle_events()
         self.update()
         self.draw()
-        self.draw_mouse()
         if self._is_in_debug_mode:
             self.draw_debug()
             Debug.draw_frame_stats(self.window, self.frame_stats)
+        self.draw_mouse()
         self._poll_web_fullscreen()
         self.notice_slot.draw(self.window)  # last: on top of everything
         self._present()

@@ -32,11 +32,11 @@ class GameObject:
         self.rect.game_object = self
         self._components: dict[str, Component] = {"Transform": self.rect}
         self._image: pygame.Surface | None = None
-        # Per method name: (component or None, bound method) pairs for the
-        # components that have it, built on first use and dropped whenever
+        # Per method name: (behaviour or None, component) pairs for the
+        # components that define it, built on first use and dropped whenever
         # the component set changes (see _invoke_component_method).
         self._dispatch_cache: dict[
-            str, tuple[tuple[Behaviour | None, Callable], ...]
+            str, tuple[tuple[Behaviour | None, Component], ...]
         ] = {}
 
     # ── active / hierarchy ───────────────────────────────────────────────────
@@ -201,20 +201,21 @@ class GameObject:
         components were added, skipping disabled `Behaviour`s (`enabled` is read
         on every call).
 
-        The components that have the method, with their bound methods, are
+        Which components have the method (and which are `Behaviour`s) is
         resolved once per method name and reused until `add_component()` changes
-        the set, so a frame does no `getattr`/`isinstance` work per component.
-        A method assigned to a component instance after it was added is picked
-        up only once the cache is rebuilt, i.e. after the next `add_component()`.
-        The list is a snapshot: a component added by a call takes part from the
-        next dispatch on."""
+        the set, so a frame does no `isinstance` work and no lookups on
+        components without the method. The method itself is looked up on every
+        call, so replacing it later (on the class or the instance) is seen. A
+        method added to a component that did not have it is seen only after the
+        next `add_component()`. The list is a snapshot: a component added by a
+        call takes part from the next dispatch on."""
         entries = self._dispatch_cache.get(method_name)
         if entries is None:
             entries = self._dispatch_cache[method_name] = tuple(
-                (component if isinstance(component, Behaviour) else None, method)
+                (component if isinstance(component, Behaviour) else None, component)
                 for component in self._components.values()
-                if callable(method := getattr(component, method_name, None))
+                if callable(getattr(component, method_name, None))
             )
-        for behaviour, method in entries:
+        for behaviour, component in entries:
             if behaviour is None or behaviour.enabled:
-                method(*args, **kwargs)
+                getattr(component, method_name)(*args, **kwargs)

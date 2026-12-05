@@ -245,6 +245,22 @@ def test_get_font_does_not_rebuild_a_font_each_call(monkeypatch):
     assert len(created) == 1
 
 
+def test_get_font_recreates_a_font_killed_by_font_quit():
+    Debug.clear_font_cache()
+    old = Debug.get_font()
+    pygame.font.quit()
+    try:
+        pygame.font.init()
+        new = Debug.get_font()
+        assert new is not old
+        assert new.get_height() > 0
+        assert Debug.get_font() is new
+    finally:
+        if not pygame.font.get_init():
+            pygame.font.init()
+        Debug.clear_font_cache()
+
+
 def test_get_font_system_fonts_are_cached_and_kept_apart(monkeypatch):
     Debug.clear_font_cache()
     calls = []
