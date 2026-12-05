@@ -138,9 +138,30 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
 - [ ] The game's own art (AI-generated or not) ships under the game's MIT license, like the code;
       credit AI art with `generated_with` in SOURCES.yaml.
 - [ ] Each pack is kept, as downloaded, in the asset library, under the same slug as in
-      SOURCES.yaml.
+      SOURCES.yaml. The asset library holds third-party downloads only: never a copy of a
+      game's files, and never the game's own art.
 - [ ] The asset table in `CREDITS.md` is generated from SOURCES.yaml
       (`scripts/gen_credits.py`), and the game has an in-game CREDITS page with the same list.
+
+### Where art files live
+
+Every file has one home, so no copy goes stale:
+
+| Folder | Holds | Shipped |
+|---|---|---|
+| `assets/` | What the game loads, at game size. | yes |
+| `art/` | The game's own source art: high-resolution masters, candidates the owner picked from, generation prompts, layered or editable files, and anything needed to re-export `assets/`. | no |
+| `docs/` (`docs/design/`, `docs/screenshots/`, `docs/store/`, `docs/devlog/`) | What the README, the store page and the devlog show: cover, banner, icon master, social preview, screenshots. | no |
+| `scripts/` | The tools that make or process art (`make_icon.py`, generators). They are code, checked by ruff and mypy like the rest. | no |
+
+- [ ] `art/` is at the repo root and has a `README.md` saying what each subfolder is and how it
+      becomes `assets/` (which script, which settings). Builds never copy it: the PyInstaller
+      spec's `datas` and `WebBuildConfig.copied_dirs` name the folders they ship.
+- [ ] Keep `art/` to what is worth re-exporting from: final masters and the picked candidates,
+      not every raw generation or log. Very large or numerous working files stay out of the
+      repo and are deleted once the art is final.
+- [ ] Third-party files never go in `art/` (they stay in the asset library); `art/` files are
+      the game's own, MIT like the code.
 
 ## Game
 
