@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 import struct
+import time
 import wave
 
 import pytest
@@ -202,8 +203,20 @@ def test_play_music_replaces_the_music_already_playing(
         ("play", -1),
         ("load", other_long_sound_path),
         ("set_volume", 1.0),
-        ("play", 2),
+        ("play", 3),  # mixer.music counts total plays, not repeats
     ]
+
+
+@pytest.mark.parametrize(("loops", "plays"), [(0, 1), (1, 2)])
+def test_play_music_loops_counts_extra_repeats(tmp_path, loops, plays):
+    """Like the old Channel.play: loops=1 plays twice, not once."""
+    clip = _write_wav(tmp_path / "clip.wav", 0.3)
+    GameAudio().play_music(clip, loops=loops)
+    start = time.monotonic()
+    while mixer.music.get_busy() and time.monotonic() - start < 3:
+        time.sleep(0.01)
+    elapsed = time.monotonic() - start
+    assert elapsed == pytest.approx(0.3 * plays, abs=0.12)
 
 
 def test_play_music_accepts_a_path_object(long_sound_path):

@@ -1,9 +1,9 @@
 """Music streamed through pygame.mixer.music (looped); SFX on a pool of free
 channels.
 
-An opinionated convenience layer on top of pygame.mixer and SoundManager's
-generic per-channel primitives: named music/SFX APIs plus music
-pause/resume/toggle state SoundManager has no opinion on.
+An opinionated convenience layer on top of pygame.mixer and
+pygame.mixer.music: named music/SFX APIs plus music pause/resume/toggle
+state the mixer has no opinion on.
 
 Music streams from the file through pygame.mixer.music instead of being
 decoded into a mixer.Sound: no startup stall and no decoded copy of the track
@@ -107,7 +107,8 @@ class GameAudio:
         state) is left as it was."""
         mixer.music.load(os.fspath(path))
         GameAudio._apply_music_volume()
-        mixer.music.play(loops)
+        # mixer.music counts total plays for n >= 1, Channel.play extra repeats.
+        mixer.music.play(loops + 1 if loops > 0 else loops)
         self._music_paused = False
 
     def pause_music(self) -> None:
