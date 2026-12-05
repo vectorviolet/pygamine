@@ -1,12 +1,19 @@
-"""Music on a reserved channel (0, looped); SFX on a pool of free channels.
+"""Music streamed through pygame.mixer.music (looped); SFX on a pool of free
+channels.
 
 An opinionated convenience layer on top of pygame.mixer and SoundManager's
 generic per-channel primitives: named music/SFX APIs plus music
 pause/resume/toggle state SoundManager has no opinion on.
 
+Music streams from the file through pygame.mixer.music instead of being
+decoded into a mixer.Sound: no startup stall and no decoded copy of the track
+in memory. It is the mixer's one music stream, separate from the channels, so
+mixer.stop(), mixer.pause() and mixer.fadeout() don't touch it.
+
 Channel layout:
 
-- 0 (MUSIC_CHANNEL): music. Reserved, so no SFX ever lands on it.
+- 0 (MUSIC_CHANNEL): no longer used by the music. Still reserved, so no SFX
+  ever lands on it and games' channel numbers (1, 2) stay as they were.
 - 1 and 2: reserved too and left alone by play_sfx(). 1 is the old shared
   SFX_CHANNEL; both stay free for a game's own SoundManager use (e.g. a
   dedicated alert channel). They're outside the SFX pool, so set_sfx_volume()
@@ -38,9 +45,10 @@ from typing import ClassVar, Union
 
 from pygame import mixer
 
-from pygamine.ecs.sound_manager import SoundManager
 from pygamine.util.math_utils import clamp01
 
+# Music no longer plays on a channel; kept so the channel stays reserved and
+# existing imports keep working.
 MUSIC_CHANNEL = 0
 # The old shared SFX channel. play_sfx() no longer uses it; kept reserved
 # (and at the SFX volume) so code that played on it directly still works.
@@ -92,27 +100,33 @@ class GameAudio:
     # ── music ─────────────────────────────────────────────────────────────────
 
     def play_music(self, path: PathArg, loops: int = -1) -> None:
-        """Plays on the music channel at the effective music volume."""
+        """Streams the file through pygame.mixer.music at the effective music
+        volume, replacing any music playing. loops is how many extra times it
+        repeats after the first play; -1 loops forever. If the file can't be
+        loaded this raises and the music already playing (and its paused
+        state) is left as it was."""
+        mixer.music.load(os.fspath(path))
         GameAudio._apply_music_volume()
-        SoundManager.play_sound(MUSIC_CHANNEL, path, loops)
+        mixer.music.play(loops)
         self._music_paused = False
 
     def pause_music(self) -> None:
         if self._music_paused:
             return
-        SoundManager.pause(MUSIC_CHANNEL)
+        mixer.music.pause()
         self._music_paused = True
 
     def resume_music(self) -> None:
         if not self._music_paused:
             return
-        SoundManager.unpause(MUSIC_CHANNEL)
+        mixer.music.unpause()
         self._music_paused = False
 
     def stop_music(self) -> None:
-        """Stops the music outright, freeing its channel -- unlike pause_music(),
-        there's nothing left to resume."""
-        SoundManager.stop(MUSIC_CHANNEL)
+        """Stops the music outright and unloads the file -- unlike
+        pause_music(), there's nothing left to resume."""
+        mixer.music.stop()
+        mixer.music.unload()
         self._music_paused = False
 
     def toggle_music(self) -> None:
@@ -241,7 +255,7 @@ class GameAudio:
     def music_volume(cls) -> float:
         """The music volume set (0-1, default 1.0), not multiplied by the
         master volume. It's the value set, not read back from the mixer, so
-        a volume set on channel 0 directly isn't reflected here."""
+        a volume set on mixer.music directly isn't reflected here."""
         return cls._music_volume
 
     @classmethod
@@ -287,7 +301,7 @@ class GameAudio:
     def _apply_music_volume(cls) -> None:
         if not mixer.get_init():
             return
-        mixer.Channel(MUSIC_CHANNEL).set_volume(cls.effective_music_volume())
+        mixer.music.set_volume(cls.effective_music_volume())
 
     @classmethod
     def _apply_sfx_volume(cls) -> None:

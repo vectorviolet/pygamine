@@ -11,6 +11,8 @@ time, so tests that check a sound is still playing use long ones.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 import struct
 import wave
 
@@ -29,6 +31,46 @@ SFX_CHANNEL = 1
 GAME_OWNED_CHANNEL = 2  # reserved, e.g. Chokepoint's life-lost bell
 OTHER_CHANNEL_A = 2
 OTHER_CHANNEL_B = 3
+
+
+class FakeMusic:
+    """Stands in for pygame.mixer.music and records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+        self.volume = 1.0
+
+    def load(self, path) -> None:
+        self.calls.append(("load", path))
+
+    def play(self, loops) -> None:
+        self.calls.append(("play", loops))
+
+    def pause(self) -> None:
+        self.calls.append(("pause",))
+
+    def unpause(self) -> None:
+        self.calls.append(("unpause",))
+
+    def stop(self) -> None:
+        self.calls.append(("stop",))
+
+    def unload(self) -> None:
+        self.calls.append(("unload",))
+
+    def set_volume(self, volume) -> None:
+        self.volume = volume
+        self.calls.append(("set_volume", volume))
+
+
+@contextmanager
+def _fake_music(fake: FakeMusic) -> Iterator[None]:
+    real = mixer.music
+    mixer.music = fake
+    try:
+        yield
+    finally:
+        mixer.music = real
 
 
 def _write_wav(path, seconds: float) -> str:
@@ -72,6 +114,9 @@ def _reset_channels() -> Iterator[None]:
     for ch in range(mixer.get_num_channels()):
         mixer.Channel(ch).stop()
         mixer.Channel(ch).set_volume(1.0)
+    mixer.music.stop()
+    mixer.music.unload()
+    mixer.music.set_volume(1.0)
     GameAudio._master_volume = 1.0
     GameAudio._music_volume = 1.0
     GameAudio._sfx_volume = 1.0
@@ -83,6 +128,8 @@ def _reset_channels() -> Iterator[None]:
     yield
     for ch in range(mixer.get_num_channels()):
         mixer.Channel(ch).stop()
+    mixer.music.stop()
+    mixer.music.unload()
 
 
 def _pool() -> range:
@@ -98,17 +145,17 @@ def _busy_pool_channels() -> list[int]:
 
 def test_construction_without_music_path_does_not_play_anything():
     GameAudio()
-    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
+    assert mixer.music.get_busy() is False
 
 
 def test_construction_with_music_path_autoplays_by_default(sound_path):
     GameAudio(music_path=sound_path)
-    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is True
+    assert mixer.music.get_busy() is True
 
 
 def test_construction_with_autoplay_false_does_not_play(sound_path):
     GameAudio(music_path=sound_path, autoplay=False)
-    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
+    assert mixer.music.get_busy() is False
 
 
 def test_construction_starts_unpaused():
@@ -119,10 +166,10 @@ def test_construction_starts_unpaused():
 # ── play_music ────────────────────────────────────────────────────────
 
 
-def test_play_music_starts_playback_on_the_music_channel(sound_path):
+def test_play_music_starts_streaming_playback(sound_path):
     audio = GameAudio()
     audio.play_music(sound_path)
-    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is True
+    assert mixer.music.get_busy() is True
 
 
 def test_play_music_clears_a_previously_paused_flag(sound_path):
@@ -133,6 +180,92 @@ def test_play_music_clears_a_previously_paused_flag(sound_path):
     audio.play_music(sound_path)
 
     assert audio.is_music_paused is False
+
+
+def test_play_music_streams_through_mixer_music_not_a_channel(long_sound_path):
+    GameAudio().play_music(long_sound_path)
+    assert mixer.music.get_busy() is True
+    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
+
+
+def test_play_music_replaces_the_music_already_playing(
+    long_sound_path, other_long_sound_path
+):
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        audio.play_music(long_sound_path)
+        audio.play_music(other_long_sound_path, loops=2)
+    assert fake.calls == [
+        ("load", long_sound_path),
+        ("set_volume", 1.0),
+        ("play", -1),
+        ("load", other_long_sound_path),
+        ("set_volume", 1.0),
+        ("play", 2),
+    ]
+
+
+def test_play_music_accepts_a_path_object(long_sound_path):
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_music(Path(long_sound_path))
+    assert fake.calls[0] == ("load", long_sound_path)
+
+
+def test_a_failed_play_music_leaves_the_music_and_its_state_as_they_were(
+    long_sound_path, tmp_path
+):
+    audio = GameAudio(music_path=long_sound_path)
+    audio.pause_music()
+
+    with pytest.raises(FileNotFoundError):
+        audio.play_music(tmp_path / "missing.ogg")
+
+    assert audio.is_music_paused is True
+    audio.resume_music()
+    assert mixer.music.get_busy() is True
+
+
+def test_pause_resume_and_stop_drive_mixer_music(long_sound_path):
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        audio.play_music(long_sound_path)
+        fake.calls.clear()
+        audio.pause_music()
+        audio.pause_music()  # no second pause
+        audio.resume_music()
+        audio.resume_music()  # no second unpause
+        audio.stop_music()
+    assert fake.calls == [("pause",), ("unpause",), ("stop",), ("unload",)]
+
+
+def test_real_music_pauses_and_resumes(long_sound_path):
+    audio = GameAudio(music_path=long_sound_path)
+    audio.pause_music()
+    assert mixer.music.get_busy() is False
+    audio.resume_music()
+    assert mixer.music.get_busy() is True
+
+
+def test_mixer_wide_stop_and_pause_leave_the_music_alone(long_sound_path):
+    """Behavior change: the music is not on a channel any more."""
+    GameAudio(music_path=long_sound_path)
+    mixer.stop()
+    mixer.pause()
+    mixer.fadeout(10)
+    assert mixer.music.get_busy() is True
+
+
+def test_volume_changes_reach_the_fake_music_live(long_sound_path):
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        audio.play_music(long_sound_path)
+        audio.set_music_volume(0.5)
+        audio.set_master_volume(0.5)
+    assert fake.volume == 0.25
 
 
 # ── pause_music / resume_music / toggle_music ──────────────────────────
@@ -155,15 +288,14 @@ def test_pausing_twice_is_a_no_op(sound_path):
     assert audio.is_music_paused is True
 
 
-def test_stop_music_frees_the_channel_and_clears_paused(sound_path):
-    """Unlike pause, stop leaves nothing playing -- a paused channel still
-    counts as busy, so it would stay occupied indefinitely."""
+def test_stop_music_leaves_nothing_playing_and_clears_paused(sound_path):
+    """Unlike pause, stop leaves nothing to resume."""
     audio = GameAudio(music_path=sound_path)
     audio.pause_music()
 
     audio.stop_music()
 
-    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
+    assert mixer.music.get_busy() is False
     assert audio.is_music_paused is False
 
 
@@ -237,10 +369,10 @@ def test_play_sfx_reuses_the_decoded_sound(long_sound_path):
 def test_play_sfx_never_touches_the_music(long_sound_path, other_long_sound_path):
     audio = GameAudio()
     audio.play_music(long_sound_path)
-    music = mixer.Channel(MUSIC_CHANNEL).get_sound()
     for _ in range(DEFAULT_SFX_CHANNELS + 2):  # more than the pool holds
         GameAudio.play_sfx(other_long_sound_path)
-    assert mixer.Channel(MUSIC_CHANNEL).get_sound() is music
+    assert mixer.music.get_busy() is True
+    assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
 
 
 def test_play_sfx_leaves_a_game_owned_channel_alone(
@@ -449,20 +581,26 @@ def test_sfx_volume_is_callable_from_an_instance_as_a_getter():
 
 
 @pytest.mark.parametrize(
-    ("setter", "getter", "channels"),
+    ("setter", "getter", "scales_music", "channels"),
     [
-        ("set_master_volume", "master_volume", (MUSIC_CHANNEL, SFX_CHANNEL)),
-        ("set_music_volume", "music_volume", (MUSIC_CHANNEL,)),
-        ("set_sfx_volume", "sfx_volume", (SFX_CHANNEL,)),
+        ("set_master_volume", "master_volume", True, (SFX_CHANNEL,)),
+        ("set_music_volume", "music_volume", True, ()),
+        ("set_sfx_volume", "sfx_volume", False, (SFX_CHANNEL,)),
     ],
 )
-def test_volume_setters_work_on_the_class_and_on_an_instance(setter, getter, channels):
+def test_volume_setters_work_on_the_class_and_on_an_instance(
+    setter, getter, scales_music, channels
+):
     getattr(GameAudio, setter)(0.3)
     assert getattr(GameAudio, getter)() == pytest.approx(0.3)
+    if scales_music:
+        assert mixer.music.get_volume() == pytest.approx(0.3, abs=0.01)
     for ch in channels:
         assert mixer.Channel(ch).get_volume() == pytest.approx(0.3, abs=0.01)
     getattr(GameAudio(), setter)(0.6)
     assert getattr(GameAudio, getter)() == pytest.approx(0.6)
+    if scales_music:
+        assert mixer.music.get_volume() == pytest.approx(0.6, abs=0.01)
     for ch in channels:
         assert mixer.Channel(ch).get_volume() == pytest.approx(0.6, abs=0.01)
 
@@ -589,7 +727,7 @@ def test_master_volume_scales_the_music_live(long_sound_path):
 
     audio.set_master_volume(0.5)
 
-    assert mixer.Channel(MUSIC_CHANNEL).get_volume() == pytest.approx(0.4, abs=0.01)
+    assert mixer.music.get_volume() == pytest.approx(0.4, abs=0.01)
 
 
 def test_music_volume_change_keeps_the_master_volume(long_sound_path):
@@ -599,18 +737,18 @@ def test_music_volume_change_keeps_the_master_volume(long_sound_path):
 
     audio.set_music_volume(0.6)
 
-    assert mixer.Channel(MUSIC_CHANNEL).get_volume() == pytest.approx(0.3, abs=0.01)
+    assert mixer.music.get_volume() == pytest.approx(0.3, abs=0.01)
 
 
 def test_play_music_plays_at_the_effective_music_volume(long_sound_path):
     audio = GameAudio()
     audio.set_master_volume(0.5)
     audio.set_music_volume(0.5)
-    mixer.Channel(MUSIC_CHANNEL).set_volume(1.0)  # e.g. after a mixer re-init
+    mixer.music.set_volume(1.0)  # e.g. after a mixer re-init
 
     audio.play_music(long_sound_path)
 
-    assert mixer.Channel(MUSIC_CHANNEL).get_volume() == pytest.approx(0.25, abs=0.01)
+    assert mixer.music.get_volume() == pytest.approx(0.25, abs=0.01)
 
 
 def test_master_volume_scales_sfx_already_playing(
@@ -723,7 +861,7 @@ def test_sound_manager_set_volume_clamps_to_valid_range():
 
 def test_sound_manager_channels_are_independent_of_game_audio_channels(sound_path):
     """SoundManager takes an arbitrary channel number -- using one that
-    doesn't collide with GameAudio's music(0) channel must not affect it."""
+    doesn't collide with GameAudio's reserved channels must not affect them."""
     SoundManager.play_sound(OTHER_CHANNEL_A, sound_path)
     assert mixer.Channel(MUSIC_CHANNEL).get_busy() is False
     assert mixer.Channel(SFX_CHANNEL).get_busy() is False
