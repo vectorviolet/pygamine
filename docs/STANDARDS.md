@@ -71,6 +71,12 @@ copy-from file is named, copy it from highrise (the cleaner of the two) and adju
       (pygbag, then the itch.io HTML5 limits check; `--check-limits` re-checks `build/web`).
 - [ ] The game's `tests/test_build_web.py` checks its config (the files it names exist, its
       loader color pairs have at least 7:1 contrast), not the build itself.
+- [ ] A browser smoke test starts the built bundle in headless Chrome: the reusable workflow
+      `.github/workflows/web-smoke.yml` (pinned by ref, like `store-drift.yml`) calls
+      `python -m pygamine.devtools.web_smoke` after `scripts/build_web.py`. It needs the
+      network (pygbag's CDN) and Chrome, so it runs on pushes to `main` and on release, not as
+      a required check (ADR 0012). The game's `web/main.py` runs `Application.run_async()`,
+      which reports the first frame (`pygamine.web.announce_running()`).
 
 ## Store page (itch.io)
 

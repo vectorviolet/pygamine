@@ -1,0 +1,93 @@
+name: Web smoke
+
+# Reusable workflow (workflow_call only: it never runs on pygamine's own pushes or pull
+# requests). A game calls it from its own workflow, for example on pushes to main and on
+# release (not as a required check: it needs the network, see ADR 0012):
+#
+#   name: Web smoke
+#   on:
+#     push:
+#       branches: [main]
+#     workflow_dispatch:
+#   permissions:
+#     contents: read
+#   jobs:
+#     smoke:
+#       uses: vectorviolet/pygamine/.github/workflows/web-smoke.yml@vX.Y.Z
+#       with:
+#         pygamine-ref: vX.Y.Z   # the same ref as after the @
+#
+# It builds the game's web bundle (its own scripts/build_web.py, with the game's pinned
+# pygamine) and starts it in headless Chrome, clicks "CLICK TO PLAY" and waits until the
+# game runs its first frame (pygamine.devtools.web_smoke). X.Y.Z is the first release
+# with web_smoke; the game's own pygamine must be that release or newer, or it never
+# reports it is running and the test times out. On
+# failure the console log and a screenshot are uploaded as the artifact `web-smoke`.
+on:
+  workflow_call:
+    inputs:
+      pygamine-ref:
+        description: >-
+          The pygamine tag or commit whose web_smoke tool runs. Use the same ref as after
+          the @ of the `uses:` line, so the workflow and the tool are one version.
+        type: string
+        required: true
+      build-command:
+        description: Builds build/web, run from the game's repo root.
+        type: string
+        default: uv run python scripts/build_web.py
+      timeout:
+        description: Seconds to wait for the game to run, after the page loads.
+        type: number
+        default: 120
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Start the web build in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the game
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Checkout pygamine's smoke tool
+        uses: actions/checkout@v7
+        with:
+          repository: vectorviolet/pygamine
+          ref: ${{ inputs.pygamine-ref }}
+          path: .pygamine-tools
+
+      - name: Set up uv + Python
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          python-version: "3.12"
+
+      - name: Build the web bundle
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: |
+          uv sync
+          $BUILD_COMMAND
+
+      # ubuntu-latest ships Google Chrome. --no-sandbox: recent Ubuntu runners restrict
+      # the unprivileged user namespaces Chrome's sandbox needs.
+      - name: Start it in headless Chrome
+        env:
+          PYTHONPATH: .pygamine-tools
+          TIMEOUT: ${{ inputs.timeout }}
+        run: >-
+          uv run --no-project python -m pygamine.devtools.web_smoke
+          --bundle build/web --out build/web-smoke --timeout "$TIMEOUT" --no-sandbox
+
+      - name: Upload the console log and screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-smoke
+          path: build/web-smoke/
+          if-no-files-found: ignore
