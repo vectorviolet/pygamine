@@ -38,7 +38,11 @@ game draws at its design resolution and is scaled to the window.
     wide in the itch.io embed), and a CSS cursor image is in CSS pixels, not canvas pixels. So
     the factor is also multiplied by `web.canvas_display_ratio()` (the canvas's
     `getBoundingClientRect().width` over its `width`). That gives the same cursor size relative
-    to the game as on desktop, embedded or fullscreen. A fullscreen toggle or page resize fires
+    to the game as on desktop, embedded or fullscreen. The ratio is the smaller of the width and
+    height ratios (never stretched; covers uneven CSS scaling and letterboxing). It is applied
+    before `integer_scale` rounds (so the cursor stays a whole-number scale), and `native_size`
+    on the web means one image pixel per canvas pixel (the ratio alone). Nothing is read while
+    no hardware states are defined or `software=True`. A fullscreen toggle or page resize fires
     no pygame event, so `Mouse.update()` re-reads the ratio every 0.5 s (two cheap JS calls a
     second) and the `scale` setter reads it too; the cursor is rebuilt only when the resulting
     factor changed. Desktop never reads it.

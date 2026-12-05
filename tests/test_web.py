@@ -146,18 +146,28 @@ def test_storage_available_is_false_off_the_web(monkeypatch):
 
 class _FakeCanvas:
     def __init__(self, shown, internal):
-        self.width = internal
+        self.width, self.height = internal
         self._shown = shown
 
     def getBoundingClientRect(self):  # noqa: N802 (the JS name)
-        return types.SimpleNamespace(width=self._shown)
+        return types.SimpleNamespace(width=self._shown[0], height=self._shown[1])
 
 
 @pytest.mark.parametrize(
     ("shown", "internal", "expected"),
-    [(960, 1920, 0.5), (1920, 1920, 1.0), (3840, 1920, 2.0), (0, 1920, 1.0)],
+    [
+        ((960, 540), (1920, 1080), 0.5),
+        ((1920, 1080), (1920, 1080), 1.0),
+        ((3840, 2160), (1920, 1080), 2.0),
+        ((0, 0), (1920, 1080), 1.0),
+        # uneven CSS scale: the smaller ratio wins
+        ((960, 1080), (1920, 1080), 0.5),
+        ((1920, 540), (1920, 1080), 0.5),
+        # letterboxed box wider than the drawn image
+        ((1920, 540), (960, 540), 1.0),
+    ],
 )
-def test_canvas_display_ratio_is_displayed_over_internal_width(
+def test_canvas_display_ratio_is_the_smaller_displayed_over_internal(
     monkeypatch, shown, internal, expected
 ):
     window = types.SimpleNamespace(canvas=_FakeCanvas(shown, internal))

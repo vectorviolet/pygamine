@@ -281,6 +281,49 @@ def test_web_cursor_follows_window_scale_and_displayed_size(
     assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
 
 
+def test_web_integer_scale_rounds_after_the_displayed_ratio(
+    set_cursor_calls, web_canvas
+):
+    web_canvas[0] = 0.5
+    mouse = Mouse()
+    mouse.scale = (1 / 3, 1 / 3)  # 3x window shown at half: 1.5 -> 2
+    mouse.set_cursors(_states(), integer_scale=True, initial="normal")
+    cursor = set_cursor_calls[-1]
+    assert _surface(cursor).get_size() == (32, 32)
+    assert _hotspot(cursor) == (4, 6)
+    assert mouse.cursor_scale_factor == 2.0
+
+
+def test_web_integer_scale_is_at_least_one(set_cursor_calls, web_canvas):
+    web_canvas[0] = 0.25
+    mouse = Mouse()
+    mouse.set_cursors(_states(), integer_scale=True, initial="normal")
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+
+
+def test_web_native_size_is_relative_to_the_game(set_cursor_calls, web_canvas):
+    web_canvas[0] = 0.5
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # window size does not matter for native
+    mouse.set_cursors(_states(), native_size=True, initial="normal")
+    assert _surface(set_cursor_calls[-1]).get_size() == (8, 8)
+
+
+def test_web_does_not_read_the_canvas_without_hardware_states(
+    set_cursor_calls, web_canvas, monkeypatch
+):
+    def fail():
+        raise AssertionError("no hardware cursor, no canvas read")
+
+    monkeypatch.setattr(web, "canvas_display_ratio", fail)
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # no states yet
+    mouse.update()
+    mouse.set_cursors(_states(), software=True, initial="normal")
+    mouse.scale = (1.0, 1.0)
+    mouse.update()
+
+
 def test_web_cursor_rebuilt_when_the_displayed_size_changes(
     set_cursor_calls, web_canvas, monkeypatch
 ):
