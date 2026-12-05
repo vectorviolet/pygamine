@@ -28,11 +28,27 @@ game draws at its design resolution and is scaled to the window.
   the current factor.
 - **Web**: pygame-ce's `Cursor` with a surface uses SDL's color cursor support. SDL2's
   Emscripten backend implements `SDL_CreateColorCursor` (it turns the surface into a CSS
-  `cursor: url(...)`), so it probably works under pygbag, but this was not tested in a real
-  browser (moderate confidence; the owner verifies at adoption). Until then `software=None`
-  means: hardware on desktop, software on the web. The software path blits the state image at
-  the mouse position minus the hotspot in `Mouse.draw()`, at design size, and hides the system
-  cursor. Passing `software=False` on the web is the switch to try the hardware cursor there.
+  `cursor: url(...)` on the canvas). The first version of this ADR defaulted to the software
+  path there because it was untested. It was verified in Chrome under pygbag (2026-11-30, #92),
+  so `software=None` now means hardware everywhere; the `pygame.error` fallback to the software
+  path stays. The software path (`Mouse.draw()` blits the state image at the mouse position
+  minus the hotspot, at design size, and hides the system cursor) remains for
+  `software=True`. Two things differ on the web:
+  - **Displayed size**: the page scales the canvas with CSS (a 1920 px canvas is drawn 960 px
+    wide in the itch.io embed), and a CSS cursor image is in CSS pixels, not canvas pixels. So
+    the factor is also multiplied by `web.canvas_display_ratio()` (the canvas's
+    `getBoundingClientRect().width` over its `width`). That gives the same cursor size relative
+    to the game as on desktop, embedded or fullscreen. The ratio is the smaller of the width and
+    height ratios (never stretched; covers uneven CSS scaling and letterboxing). It is applied
+    before `integer_scale` rounds (so the cursor stays a whole-number scale), and `native_size`
+    on the web means one image pixel per canvas pixel (the ratio alone). Nothing is read while
+    no hardware states are defined or `software=True`. A fullscreen toggle or page resize fires
+    no pygame event, so `Mouse.update()` re-reads the ratio every 0.5 s (two cheap JS calls a
+    second) and the `scale` setter reads it too; the cursor is rebuilt only when the resulting
+    factor changed. Desktop never reads it.
+  - **128 px cap**: Chrome ignores a CSS cursor image larger than 128 px per side and shows
+    the default arrow. On the web the built cursor is clamped to `MAX_WEB_CURSOR_SIZE` (128) on
+    its longer side, the hotspot scaled with it. Desktop is not capped.
 - **Visibility**: `set_cursor_visible` stays an instance method and remembers the request. The
   OS cursor's visibility is decided in one place (`_apply_visibility`) from (requested visible,
   path, active state): hidden while the software path draws a state, otherwise as requested.
@@ -50,4 +66,8 @@ game draws at its design resolution and is scaled to the window.
 ## Rejected
 
 - Scaling in `Application`: `Mouse` already owns the scale and the cursor, one place is enough.
-- Per-frame polling for scale changes: a setter catches it exactly when it happens.
+- Per-frame polling for scale changes: a setter catches it exactly when it happens. (The web's
+  displayed canvas size has no such hook, so it is polled twice a second.)
+- Listening for `resize` and `fullscreenchange` in a page script for the displayed size: more
+  state and latency-free only on paper (the CSS layout settles a frame later), for a check that
+  costs two JS calls per half second.

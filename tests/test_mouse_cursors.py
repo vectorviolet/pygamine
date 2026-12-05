@@ -1,14 +1,16 @@
 """Unit tests for Mouse's named cursor states: the hardware cursor (scaled
 image and hotspot per state and scale, no repeated set_cursor calls) and the
-software fallback used on the web."""
+software fallback."""
 
 from __future__ import annotations
 
 import sys
+import time
 
 import pygame
 import pytest
 
+from pygamine import web
 from pygamine.app.mouse import Mouse
 
 
@@ -227,10 +229,163 @@ def test_set_cursor_image_still_works_alongside_states(set_cursor_calls):
 # ── software fallback (web) ─────────────────────────────────────────────
 
 
-def test_web_defaults_to_software_path(set_cursor_calls, monkeypatch):
+@pytest.fixture
+def web_canvas(monkeypatch):
+    """Pretend to be the browser; `ratio[0]` is the canvas's displayed size
+    over its internal size."""
     monkeypatch.setattr(sys, "platform", "emscripten")
+    ratio = [1.0]
+    monkeypatch.setattr(web, "canvas_display_ratio", lambda: ratio[0])
+    return ratio
+
+
+def test_web_defaults_to_hardware_path(set_cursor_calls, web_canvas):
     mouse = Mouse()
     mouse.set_cursors(_states(), initial="normal")
+    assert len(set_cursor_calls) == 1
+    assert pygame.mouse.get_visible() is True
+
+
+def test_web_falls_back_to_software_when_the_browser_refuses(
+    set_cursor_calls, web_canvas, monkeypatch
+):
+    def refuse(cursor):
+        raise pygame.error("no color cursors")
+
+    monkeypatch.setattr(pygame.mouse, "set_cursor", refuse)
+    mouse = Mouse()
+    mouse.set_cursors(_states(), initial="normal")
+    assert pygame.mouse.get_visible() is False
+    window = pygame.Surface((100, 100), pygame.SRCALPHA)
+    mouse.position = (50, 60)
+    mouse.draw(window)
+    assert window.get_at((48, 57)) == (255, 0, 0, 255)
+
+
+def test_web_cursor_scaled_by_displayed_canvas_size(set_cursor_calls, web_canvas):
+    web_canvas[0] = 0.5  # 1920 px canvas shown 960 px wide
+    mouse = Mouse()
+    mouse.set_cursors(_states(), initial="normal")
+    cursor = set_cursor_calls[-1]
+    assert _surface(cursor).get_size() == (8, 8)
+    assert _hotspot(cursor) == (1, 2)
+
+
+def test_web_cursor_follows_window_scale_and_displayed_size(
+    set_cursor_calls, web_canvas
+):
+    web_canvas[0] = 0.5
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # twice the design size, shown at half: 1x
+    mouse.set_cursors(_states(), initial="normal")
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+
+
+def test_web_integer_scale_rounds_after_the_displayed_ratio(
+    set_cursor_calls, web_canvas
+):
+    web_canvas[0] = 0.5
+    mouse = Mouse()
+    mouse.scale = (1 / 3, 1 / 3)  # 3x window shown at half: 1.5 -> 2
+    mouse.set_cursors(_states(), integer_scale=True, initial="normal")
+    cursor = set_cursor_calls[-1]
+    assert _surface(cursor).get_size() == (32, 32)
+    assert _hotspot(cursor) == (4, 6)
+    assert mouse.cursor_scale_factor == 2.0
+
+
+def test_web_integer_scale_is_at_least_one(set_cursor_calls, web_canvas):
+    web_canvas[0] = 0.25
+    mouse = Mouse()
+    mouse.set_cursors(_states(), integer_scale=True, initial="normal")
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+
+
+def test_web_native_size_is_relative_to_the_game(set_cursor_calls, web_canvas):
+    web_canvas[0] = 0.5
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # window size does not matter for native
+    mouse.set_cursors(_states(), native_size=True, initial="normal")
+    assert _surface(set_cursor_calls[-1]).get_size() == (8, 8)
+
+
+def test_web_does_not_read_the_canvas_without_hardware_states(
+    set_cursor_calls, web_canvas, monkeypatch
+):
+    def fail():
+        raise AssertionError("no hardware cursor, no canvas read")
+
+    monkeypatch.setattr(web, "canvas_display_ratio", fail)
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # no states yet
+    mouse.update()
+    mouse.set_cursors(_states(), software=True, initial="normal")
+    mouse.scale = (1.0, 1.0)
+    mouse.update()
+
+
+def test_web_cursor_rebuilt_when_the_displayed_size_changes(
+    set_cursor_calls, web_canvas, monkeypatch
+):
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    mouse = Mouse()
+    mouse.set_cursors(_states(), initial="normal")
+    mouse.update()
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+    web_canvas[0] = 2.0  # entered fullscreen: no pygame event, only the poll sees it
+    mouse.update()
+    assert len(set_cursor_calls) == 1  # polled at most every half second
+    clock[0] += 1.0
+    mouse.update()
+    assert _surface(set_cursor_calls[-1]).get_size() == (32, 32)
+    count = len(set_cursor_calls)
+    mouse.update()
+    assert len(set_cursor_calls) == count  # unchanged size: no new cursor
+
+
+def test_web_cursor_capped_at_128_px_with_proportional_hotspot(
+    set_cursor_calls, web_canvas
+):
+    states = {"big": (_image(64, 32), (32, 16))}
+    mouse = Mouse()
+    mouse.scale = (0.25, 0.25)  # 4x: 256x128, over the cap
+    mouse.set_cursors(states, initial="big")
+    cursor = set_cursor_calls[-1]
+    assert _surface(cursor).get_size() == (128, 64)
+    assert _hotspot(cursor) == (64, 32)
+
+
+def test_web_cursor_under_the_cap_is_not_clamped(set_cursor_calls, web_canvas):
+    states = {"a": (_image(64, 64), (0, 0))}
+    mouse = Mouse()
+    mouse.scale = (0.5, 0.5)  # 2x: exactly 128
+    mouse.set_cursors(states, initial="a")
+    assert _surface(set_cursor_calls[-1]).get_size() == (128, 128)
+
+
+def test_desktop_cursor_is_not_capped(set_cursor_calls):
+    states = {"big": (_image(64, 32), (32, 16))}
+    mouse = Mouse()
+    mouse.scale = (0.25, 0.25)
+    mouse.set_cursors(states, initial="big")
+    assert _surface(set_cursor_calls[-1]).get_size() == (256, 128)
+
+
+def test_desktop_ignores_the_canvas_display_ratio(set_cursor_calls, monkeypatch):
+    def fail():
+        raise AssertionError("desktop must not read the canvas")
+
+    monkeypatch.setattr(web, "canvas_display_ratio", fail)
+    mouse = Mouse()
+    mouse.set_cursors(_states(), initial="normal")
+    mouse.update()
+    assert _surface(set_cursor_calls[-1]).get_size() == (16, 16)
+
+
+def test_software_true_on_the_web_still_forces_software(set_cursor_calls, web_canvas):
+    mouse = Mouse()
+    mouse.set_cursors(_states(), software=True, initial="normal")
     assert set_cursor_calls == []
     assert pygame.mouse.get_visible() is False
 

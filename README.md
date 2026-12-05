@@ -67,7 +67,7 @@ matching dependency entry.
 | Module | Exports | Notes |
 |---|---|---|
 | `app.application` | `Application` | Top-level run loop (`init/run/handle_event/update/draw`), fullscreen toggle, debug overlay hook, `self.splash`/`show_splash()`, opt-in `fixed_aspect` letterboxing |
-| `app.mouse` | `Mouse` | Cursor position; named hardware cursor states (`set_cursors`/`set_cursor_state`, scaled with the window, software fallback on the web) or a software custom-cursor `GameObject` |
+| `app.mouse` | `Mouse` | Cursor position; named hardware cursor states (`set_cursors`/`set_cursor_state`, scaled with the window, software fallback) or a software custom-cursor `GameObject` |
 | `app.camera` | `Camera` | Edge-scroll camera with world↔screen transforms |
 | `app.splash_screen` | splash helper | Pre-loop splash render |
 | `app.debug` | debug helpers | Wireframes and live state overlay |
