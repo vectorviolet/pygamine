@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import types
 
 import pytest
 
@@ -141,3 +142,29 @@ def test_storage_available_is_false_off_the_web(monkeypatch):
 
     monkeypatch.delattr(platform, "window", raising=False)
     assert not web.storage_available()
+
+
+class _FakeCanvas:
+    def __init__(self, shown, internal):
+        self.width = internal
+        self._shown = shown
+
+    def getBoundingClientRect(self):  # noqa: N802 (the JS name)
+        return types.SimpleNamespace(width=self._shown)
+
+
+@pytest.mark.parametrize(
+    ("shown", "internal", "expected"),
+    [(960, 1920, 0.5), (1920, 1920, 1.0), (3840, 1920, 2.0), (0, 1920, 1.0)],
+)
+def test_canvas_display_ratio_is_displayed_over_internal_width(
+    monkeypatch, shown, internal, expected
+):
+    window = types.SimpleNamespace(canvas=_FakeCanvas(shown, internal))
+    monkeypatch.setattr(web, "_window", lambda: window)
+    assert web.canvas_display_ratio() == expected
+
+
+def test_canvas_display_ratio_is_one_when_the_page_has_no_canvas(monkeypatch):
+    monkeypatch.setattr(web, "_window", lambda: types.SimpleNamespace())
+    assert web.canvas_display_ratio() == 1.0

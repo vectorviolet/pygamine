@@ -209,3 +209,22 @@ def is_page_focused() -> bool:
     """True while the page is visible and its window has the focus."""
     document = _window().document
     return not document.hidden and bool(document.hasFocus())
+
+
+def canvas_display_ratio() -> float:
+    """How large the game canvas is drawn in the page, relative to its own
+    pixel size: displayed CSS width / canvas width. 1.0 when the page shows it
+    at its internal size, 0.5 for a 1920 px canvas in a 960 px wide embed, 1.0
+    again in fullscreen on a 1920 px wide screen. A hardware cursor image is in
+    CSS pixels, so `Mouse` multiplies its scale by this to keep the cursor the
+    same size relative to the game. 1.0 when the canvas or its size can't be
+    read (a hidden canvas has a zero size)."""
+    try:
+        canvas = _window().canvas
+        displayed = float(canvas.getBoundingClientRect().width)
+        internal = float(canvas.width)
+    except Exception:  # JS errors surface as arbitrary exception types
+        return 1.0
+    if displayed <= 0 or internal <= 0:
+        return 1.0
+    return displayed / internal
