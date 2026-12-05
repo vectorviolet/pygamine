@@ -665,6 +665,30 @@ def test_f1_toggles_debug_mode():
     assert app._is_in_debug_mode is False
 
 
+def test_frame_records_frame_stats_every_frame():
+    app = _TrackedApp()
+    app._frame()  # starts the frame clock
+    app._frame()
+    app._frame()
+
+    assert app.frame_stats.frame_count == 2
+    assert app.frame_stats.fps is not None
+
+
+def test_frame_draws_the_frame_stats_panel_only_in_debug_mode():
+    app = _TrackedApp()
+    app.window.fill((0, 0, 0))
+    top_right = (app.window.get_width() - 12, 10)  # on the panel's border
+
+    app._frame()
+    assert app.window.get_at(top_right) == (0, 0, 0, 255)
+
+    app._is_in_debug_mode = True
+    app._frame()
+    assert app.window.get_at(top_right) == pygame.Color("white")
+    assert app.draw_debug_calls == 1  # the game's own hook still runs
+
+
 def test_f11_calls_set_borderless_fullscreen_when_currently_fullscreen():
     """__init__ ends by calling set_fullscreen(), so _window_mode is already
     "fullscreen" at construction -- the first F11 press must advance to

@@ -32,6 +32,12 @@ class GameObject:
         self.rect.game_object = self
         self._components: dict[str, Component] = {"Transform": self.rect}
         self._image: pygame.Surface | None = None
+        # Per method name: (component or None, bound method) pairs for the
+        # components that have it, built on first use and dropped whenever
+        # the component set changes (see _invoke_component_method).
+        self._dispatch_cache: dict[
+            str, tuple[tuple[Behaviour | None, Callable], ...]
+        ] = {}
 
     # ── active / hierarchy ───────────────────────────────────────────────────
 
@@ -124,6 +130,7 @@ class GameObject:
         component = component_type(**kwargs)
         component.game_object = self
         self._components[component_type.__name__] = component
+        self._dispatch_cache.clear()
         if hasattr(component, "awake"):
             component.awake()
         return component
@@ -190,10 +197,24 @@ class GameObject:
         self._invoke_component_method("draw", surface)
 
     def _invoke_component_method(self, method_name: str, *args, **kwargs) -> None:
-        for component in self._components.values():
-            is_enabled = not isinstance(component, Behaviour) or component.enabled
-            if not is_enabled:
-                continue
-            method = getattr(component, method_name, None)
-            if callable(method):
+        """Calls `method_name` on every component that has it, in the order the
+        components were added, skipping disabled `Behaviour`s (`enabled` is read
+        on every call).
+
+        The components that have the method, with their bound methods, are
+        resolved once per method name and reused until `add_component()` changes
+        the set, so a frame does no `getattr`/`isinstance` work per component.
+        A method assigned to a component instance after it was added is picked
+        up only once the cache is rebuilt, i.e. after the next `add_component()`.
+        The list is a snapshot: a component added by a call takes part from the
+        next dispatch on."""
+        entries = self._dispatch_cache.get(method_name)
+        if entries is None:
+            entries = self._dispatch_cache[method_name] = tuple(
+                (component if isinstance(component, Behaviour) else None, method)
+                for component in self._components.values()
+                if callable(method := getattr(component, method_name, None))
+            )
+        for behaviour, method in entries:
+            if behaviour is None or behaviour.enabled:
                 method(*args, **kwargs)

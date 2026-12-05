@@ -16,6 +16,7 @@ from pygamine.app.display import (
     center_window,
     fit_rect as fit_rect,
 )
+from pygamine.app.debug import Debug, FrameStats
 from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
@@ -164,7 +165,12 @@ class Application:
         else:
             self.set_fullscreen()
         self.center_window()
+        self._start_frame_clock()
+
+    def _start_frame_clock(self) -> None:
         self.clock = pygame.time.Clock()
+        # Frame times over the last second, for the F1 overlay.
+        self.frame_stats = FrameStats()
 
     @staticmethod
     def init_pygame() -> None:
@@ -476,6 +482,7 @@ class Application:
     def _frame(self) -> None:
         """One iteration of the main loop, shared by `run()` and `run_async()`."""
         self.clock.tick(self._fps)
+        self.frame_stats.tick()
         if self._private_window_notice_due:
             self._private_window_notice_due = False
             self._show_private_window_notice()
@@ -486,6 +493,7 @@ class Application:
         self.draw_mouse()
         if self._is_in_debug_mode:
             self.draw_debug()
+            Debug.draw_frame_stats(self.window, self.frame_stats)
         self._poll_web_fullscreen()
         self.notice_slot.draw(self.window)  # last: on top of everything
         self._present()
@@ -560,7 +568,7 @@ class Application:
             self.mouse.draw(self.window)
 
     def draw_debug(self) -> None:
-        """Override this method in subclasses to draw debug information. This method is called once per frame when debug mode is enabled."""
+        """Override this method in subclasses to draw debug information. This method is called once per frame when debug mode is enabled. The engine draws the frame statistics (FPS, average and worst frame time) itself, top-right, after this method."""
 
         pass
 
