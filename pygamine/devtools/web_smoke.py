@@ -68,12 +68,19 @@ CHROME_PATHS = (
 STATE_JS = f"""JSON.stringify({{
   running: window.{RUNNING_FLAG} === true,
   infobox: (document.getElementById("infobox") || {{}}).innerText || "",
+  prompt_visible: !!document.getElementById("infobox") &&
+    getComputedStyle(document.getElementById("infobox")).display !== "none",
   body: document.body ? document.body.innerText.slice(0, 4000) : ""
 }})"""
 
 
 class SmokeError(Exception):
     """Something the test needs is missing or broken (not a failing game)."""
+
+
+class CdpError(SmokeError):
+    """The browser answered a DevTools call with an error (the connection is fine, e.g.
+    the page is navigating); a lost connection is a plain SmokeError."""
 
 
 # --- A minimal WebSocket client (RFC 6455), just enough for Chrome's DevTools -----------
@@ -116,7 +123,10 @@ class WebSocket:
     """A client connection to `ws://host:port/path` (no TLS, as DevTools needs)."""
 
     def __init__(self, host: str, port: int, path: str, timeout: float = 10.0) -> None:
-        self._sock = socket.create_connection((host, port), timeout=timeout)
+        try:
+            self._sock = socket.create_connection((host, port), timeout=timeout)
+        except OSError as error:
+            raise SmokeError(f"Cannot connect to the browser: {error}") from error
         self._pending = b""
         key = base64.b64encode(os.urandom(16)).decode()
         request = (
@@ -137,14 +147,23 @@ class WebSocket:
         data = self._pending[:count]
         self._pending = self._pending[count:]
         while len(data) < count:
-            chunk = self._sock.recv(count - len(data))
+            try:
+                chunk = self._sock.recv(count - len(data))
+            except OSError as error:
+                raise SmokeError(f"Lost the DevTools connection: {error}") from error
             if not chunk:
                 raise SmokeError("The browser closed the DevTools connection.")
             data += chunk
         return data
 
+    def _send_frame(self, opcode: int, payload: bytes) -> None:
+        try:
+            self._sock.sendall(encode_frame(opcode, payload, os.urandom(4)))
+        except OSError as error:
+            raise SmokeError(f"Lost the DevTools connection: {error}") from error
+
     def send(self, text: str) -> None:
-        self._sock.sendall(encode_frame(OP_TEXT, text.encode(), os.urandom(4)))
+        self._send_frame(OP_TEXT, text.encode())
 
     def _peek(self, timeout: float) -> bool:
         """Waits up to `timeout` for the first byte of a frame (kept for the next read)."""
@@ -153,6 +172,8 @@ class WebSocket:
             self._pending = self._sock.recv(1)
         except TimeoutError:
             return False
+        except OSError as error:
+            raise SmokeError(f"Lost the DevTools connection: {error}") from error
         if not self._pending:
             raise SmokeError("The browser closed the DevTools connection.")
         return True
@@ -167,7 +188,7 @@ class WebSocket:
         while True:
             final, opcode, payload = read_frame(self._read_exact)
             if opcode == OP_PING:
-                self._sock.sendall(encode_frame(OP_PONG, payload, os.urandom(4)))
+                self._send_frame(OP_PONG, payload)
             elif opcode == OP_CLOSE:
                 raise SmokeError("The browser closed the DevTools connection.")
             elif opcode in (OP_TEXT, OP_CONTINUATION):
@@ -211,7 +232,7 @@ class Cdp:
             message = self._store(text)
             if message.get("id") == call_id:
                 if "error" in message:
-                    raise SmokeError(f"{method} failed: {message['error']}")
+                    raise CdpError(f"{method} failed: {message['error']}")
                 result: dict = message.get("result", {})
                 return result
         raise SmokeError(f"{method}: no answer from the browser")
@@ -256,12 +277,25 @@ class PageState:
 
     running: bool = False
     infobox: str = ""
+    # The infobox is displayed (pygbag hides it when the game starts, but its text stays).
+    prompt_visible: bool = False
     body: str = ""
 
 
 def parse_state(raw: str) -> PageState:
     data = json.loads(raw)
-    return PageState(bool(data["running"]), str(data["infobox"]), str(data["body"]))
+    return PageState(
+        bool(data["running"]),
+        str(data["infobox"]),
+        bool(data["prompt_visible"]),
+        str(data["body"]),
+    )
+
+
+def should_click(state: PageState) -> bool:
+    """True while the loader asks for a click: the prompt is shown and the game is not
+    running yet (a click in a running game would play it)."""
+    return not state.running and state.prompt_visible and CLICK_PROMPT in state.infobox
 
 
 def find_failure(state: PageState, console: list[str]) -> str | None:
@@ -350,7 +384,24 @@ def launch_chrome(chrome: str, no_sandbox: bool) -> Iterator[int]:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-        shutil.rmtree(profile, ignore_errors=True)
+        remove_profile(profile)
+
+
+def remove_profile(profile: Path, attempts: int = 10) -> None:
+    """Deletes the throwaway profile. On Windows Chrome's helper processes can still hold
+    files for a moment after the main process ends, so it retries, then warns."""
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(profile)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            if attempt < attempts - 1:
+                time.sleep(0.5)
+    print(
+        f"web_smoke: could not remove the temporary profile {profile}", file=sys.stderr
+    )
 
 
 def _wait_for_port(profile: Path, process: subprocess.Popen[bytes]) -> int:
@@ -363,23 +414,34 @@ def _wait_for_port(profile: Path, process: subprocess.Popen[bytes]) -> int:
                 "(on Linux CI, try --no-sandbox)."
             )
         if port_file.is_file():
-            first_line = port_file.read_text().splitlines()
-            if first_line and first_line[0].isdigit():
-                return int(first_line[0])
+            # Chrome writes the port, then the browser path: wait for both lines.
+            lines = port_file.read_text().splitlines()
+            if len(lines) >= 2 and lines[0].isdigit() and lines[1].startswith("/"):
+                return int(lines[0])
         time.sleep(0.1)
     raise SmokeError("Chrome did not open its DevTools port within 30 s.")
+
+
+def _page_socket_path(port: int) -> str | None:
+    """The DevTools WebSocket path of Chrome's first page, or None if it has none yet."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("GET", "/json/list")
+        targets = json.load(connection.getresponse())
+    except (OSError, http.client.HTTPException, json.JSONDecodeError) as error:
+        raise SmokeError(f"Cannot read Chrome's page list: {error}") from error
+    finally:
+        connection.close()
+    pages = [t for t in targets if t["type"] == "page"]
+    return "/" + pages[0]["webSocketDebuggerUrl"].split("/", 3)[3] if pages else None
 
 
 def open_page(port: int) -> Cdp:
     """Connects to the page Chrome opened (about:blank) and enables its event streams."""
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        connection.request("GET", "/json/list")
-        pages = [t for t in json.load(connection.getresponse()) if t["type"] == "page"]
-        connection.close()
-        if pages:
-            path = "/" + pages[0]["webSocketDebuggerUrl"].split("/", 3)[3]
+        path = _page_socket_path(port)
+        if path:
             cdp = Cdp(WebSocket("127.0.0.1", port, path))
             for domain in ("Page", "Runtime", "Log"):
                 cdp.call(f"{domain}.enable")
@@ -396,7 +458,7 @@ def _poll(cdp: Cdp) -> PageState | None:
     try:
         result = cdp.call("Runtime.evaluate", expression=STATE_JS, returnByValue=True)
         return parse_state(result["result"]["value"])
-    except (SmokeError, KeyError, TypeError, json.JSONDecodeError):
+    except (CdpError, KeyError, TypeError, json.JSONDecodeError):
         return None
 
 
@@ -418,7 +480,7 @@ def _screenshot(cdp: Cdp) -> bytes:
         return base64.b64decode(
             cdp.call("Page.captureScreenshot", format="png")["data"]
         )
-    except (SmokeError, KeyError):
+    except (CdpError, KeyError):
         return b""
 
 
@@ -427,14 +489,11 @@ def _step(cdp: Cdp, console: list[str]) -> tuple[PageState | None, str | None]:
     cdp.pump(0.25)
     console += console_lines(cdp.take_events())
     state = _poll(cdp)
-    return state, (find_failure(state, console) if state else None)
+    # Even while the page can't be read, a traceback in the console is a failure.
+    return state, find_failure(state or PageState(), console)
 
 
-def run_page(cdp: Cdp, url: str, timeout: float, settle: float) -> Outcome:
-    """Opens `url`, clicks through the prompt and judges the game. Never raises for a
-    failing game: that is a failed Outcome."""
-    console: list[str] = []
-    cdp.call("Page.navigate", url=url)
+def _watch(cdp: Cdp, console: list[str], timeout: float, settle: float) -> Outcome:
     deadline = time.monotonic() + timeout
     running_since: float | None = None
     last_click = 0.0
@@ -451,12 +510,25 @@ def run_page(cdp: Cdp, url: str, timeout: float, settle: float) -> Outcome:
             running_since = now
         if running_since is not None and now - running_since >= settle:
             return Outcome(True, "The game is running.", console, _screenshot(cdp))
-        if CLICK_PROMPT in state.infobox and now - last_click > 2:
+        if should_click(state) and now - last_click > 2:
             last_click = now
             _click(cdp)
     shown = (state.infobox or state.body).strip()[:200]
     reason = f'Timed out after {timeout:g} s; the page shows "{shown}" (pygbag needs the network).'
     return Outcome(False, reason, console, _screenshot(cdp))
+
+
+def run_page(cdp: Cdp, url: str, timeout: float, settle: float) -> Outcome:
+    """Opens `url`, clicks through the prompt and judges the game. A failing game, and a
+    browser that dies mid-run, are a failed Outcome with the console so far (never an
+    exception), so there is always evidence."""
+    console: list[str] = []
+    try:
+        cdp.call("Page.navigate", url=url)
+        return _watch(cdp, console, timeout, settle)
+    except SmokeError as error:
+        console += console_lines(cdp.take_events())
+        return Outcome(False, f"The browser failed during the run: {error}", console)
 
 
 def smoke(

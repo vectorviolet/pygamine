@@ -37,7 +37,7 @@ on:
         type: string
         default: uv run python scripts/build_web.py
       timeout:
-        description: Seconds to wait for the game to run, after the page loads.
+        description: Seconds to wait for the game to run, from opening the page.
         type: number
         default: 120
 
@@ -72,7 +72,7 @@ jobs:
           BUILD_COMMAND: ${{ inputs.build-command }}
         run: |
           uv sync
-          $BUILD_COMMAND
+          bash -c "$BUILD_COMMAND"
 
       # ubuntu-latest ships Google Chrome. --no-sandbox: recent Ubuntu runners restrict
       # the unprivileged user namespaces Chrome's sandbox needs.

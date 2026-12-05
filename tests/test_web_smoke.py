@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import socket
+import struct
 import threading
 import urllib.request
 
@@ -161,8 +162,10 @@ def test_loading_and_the_prompt_are_not_failures():
 
 
 def test_parse_state_reads_the_poll_script_result():
-    raw = json.dumps({"running": True, "infobox": "i", "body": "b"})
-    assert parse_state(raw) == PageState(True, "i", "b")
+    raw = json.dumps(
+        {"running": True, "infobox": "i", "prompt_visible": True, "body": "b"}
+    )
+    assert parse_state(raw) == PageState(True, "i", True, "b")
 
 
 def test_the_poll_script_reads_the_flag_the_engine_sets():
@@ -266,3 +269,169 @@ def test_a_desktop_frame_does_not_announce(monkeypatch):
     monkeypatch.setattr(web, "announce_running", lambda: called.append(1))
     _TrackedApp()._frame()
     assert called == []
+
+
+# --- Review fixes ----------------------------------------------------------------------
+
+
+def test_clicks_only_while_the_prompt_is_shown_and_the_game_is_not_running():
+    prompt = PageState(infobox="CLICK TO PLAY", prompt_visible=True)
+    assert web_smoke.should_click(prompt)
+    # pygbag hides the infobox when the game starts but its text stays.
+    assert not web_smoke.should_click(PageState(infobox="CLICK TO PLAY"))
+    assert not web_smoke.should_click(
+        PageState(running=True, infobox="CLICK TO PLAY", prompt_visible=True)
+    )
+    assert not web_smoke.should_click(PageState(infobox="Loading", prompt_visible=True))
+
+
+class _FakeCdp:
+    """A page that answers `Runtime.evaluate` from `states` and can lose the browser."""
+
+    def __init__(self, states, events=(), die_after=None):
+        self.states = list(states)
+        self.events = list(events)
+        self.die_after = die_after
+        self.calls = []
+
+    def call(self, method, **params):
+        self.calls.append(method)
+        if self.die_after is not None and len(self.calls) > self.die_after:
+            raise SmokeError("The browser closed the DevTools connection.")
+        if method == "Runtime.evaluate":
+            state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+            if state is None:
+                raise web_smoke.CdpError("no answer")
+            return {"result": {"value": json.dumps(state)}}
+        return {}
+
+    def pump(self, seconds):
+        pass
+
+    def take_events(self):
+        events, self.events = self.events, []
+        return events
+
+
+def _state(**kw):
+    base = {"running": False, "infobox": "", "prompt_visible": False, "body": ""}
+    return {**base, **kw}
+
+
+def test_a_running_game_is_never_clicked_again():
+    prompt = _state(infobox="CLICK TO PLAY", prompt_visible=True)
+    cdp = _FakeCdp([prompt, _state(running=True, infobox="CLICK TO PLAY")])
+    outcome = web_smoke.run_page(cdp, "http://x/", 5, 0)
+    assert outcome.ok
+    assert cdp.calls.count("Input.dispatchMouseEvent") == 2  # one press + release
+
+
+def test_a_browser_lost_mid_run_is_a_failed_outcome_with_the_console():
+    log = {
+        "method": "Log.entryAdded",
+        "params": {"entry": {"level": "log", "text": "t"}},
+    }
+    # navigate works, then the connection dies on the first poll.
+    cdp = _FakeCdp([_state()], events=[log], die_after=1)
+    outcome = web_smoke.run_page(cdp, "http://x/", 5, 0)
+    assert not outcome.ok
+    assert "closed the DevTools connection" in outcome.reason
+    assert outcome.console == ["[log] t"]
+
+
+def test_a_console_traceback_fails_even_while_the_page_cannot_be_read():
+    tb = {
+        "method": "Runtime.consoleAPICalled",
+        "params": {
+            "type": "log",
+            "args": [{"value": "Traceback (most recent call last):"}],
+        },
+    }
+    cdp = _FakeCdp([None], events=[tb])
+    outcome = web_smoke.run_page(cdp, "http://x/", 5, 0)
+    assert not outcome.ok and "traceback" in outcome.reason.lower()
+
+
+def test_websocket_connect_refused_is_a_smoke_error():
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    listener.close()  # nothing listens here any more
+    with pytest.raises(SmokeError, match="Cannot connect"):
+        WebSocket("127.0.0.1", port, "/")
+    with pytest.raises(SmokeError):
+        web_smoke.open_page(port)
+
+
+def test_a_connection_reset_while_reading_is_a_smoke_error():
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+
+    def serve_then_reset():
+        conn, _ = listener.accept()
+        while not conn.recv(1024).endswith(b"\r\n\r\n"):
+            pass
+        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        conn.close()  # RST
+
+    thread = threading.Thread(target=serve_then_reset)
+    thread.start()
+    with pytest.raises(SmokeError):  # the reset can land in the handshake or after it
+        ws = WebSocket("127.0.0.1", listener.getsockname()[1], "/")
+        ws.receive(5)
+    thread.join(5)
+    listener.close()
+
+
+class _AliveProcess:
+    returncode = None
+
+    def poll(self):
+        return None
+
+
+def test_the_port_file_is_accepted_only_when_both_lines_are_written(
+    tmp_path, monkeypatch
+):
+    port_file = tmp_path / "DevToolsActivePort"
+    port_file.write_text("123")  # half-written: no browser path yet
+    ticks = iter(range(100))
+
+    def sleep(_seconds):
+        if next(ticks) == 2:
+            port_file.write_text("12345\n/devtools/browser/abc")
+
+    monkeypatch.setattr(web_smoke.time, "sleep", sleep)
+    assert web_smoke._wait_for_port(tmp_path, _AliveProcess()) == 12345
+
+
+def test_remove_profile_retries_then_warns(tmp_path, monkeypatch, capsys):
+    attempts = []
+
+    def rmtree(path):
+        attempts.append(path)
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(web_smoke.shutil, "rmtree", rmtree)
+    monkeypatch.setattr(web_smoke.time, "sleep", lambda s: None)
+    web_smoke.remove_profile(tmp_path, attempts=3)
+    assert len(attempts) == 3
+    assert "could not remove" in capsys.readouterr().err
+
+
+def test_remove_profile_succeeds_after_a_locked_first_try(tmp_path, monkeypatch):
+    real = web_smoke.shutil.rmtree
+    tries = []
+
+    def rmtree(path):
+        tries.append(1)
+        if len(tries) == 1:
+            raise PermissionError("locked")
+        real(path)
+
+    monkeypatch.setattr(web_smoke.shutil, "rmtree", rmtree)
+    monkeypatch.setattr(web_smoke.time, "sleep", lambda s: None)
+    web_smoke.remove_profile(tmp_path)
+    assert not tmp_path.exists() and len(tries) == 2
