@@ -32,6 +32,12 @@ class GameObject:
         self.rect.game_object = self
         self._components: dict[str, Component] = {"Transform": self.rect}
         self._image: pygame.Surface | None = None
+        # Per method name: (behaviour or None, component) pairs for the
+        # components that define it, built on first use and dropped whenever
+        # the component set changes (see _invoke_component_method).
+        self._dispatch_cache: dict[
+            str, tuple[tuple[Behaviour | None, Component], ...]
+        ] = {}
 
     # ── active / hierarchy ───────────────────────────────────────────────────
 
@@ -124,6 +130,7 @@ class GameObject:
         component = component_type(**kwargs)
         component.game_object = self
         self._components[component_type.__name__] = component
+        self._dispatch_cache.clear()
         if hasattr(component, "awake"):
             component.awake()
         return component
@@ -190,10 +197,25 @@ class GameObject:
         self._invoke_component_method("draw", surface)
 
     def _invoke_component_method(self, method_name: str, *args, **kwargs) -> None:
-        for component in self._components.values():
-            is_enabled = not isinstance(component, Behaviour) or component.enabled
-            if not is_enabled:
-                continue
-            method = getattr(component, method_name, None)
-            if callable(method):
-                method(*args, **kwargs)
+        """Calls `method_name` on every component that has it, in the order the
+        components were added, skipping disabled `Behaviour`s (`enabled` is read
+        on every call).
+
+        Which components have the method (and which are `Behaviour`s) is
+        resolved once per method name and reused until `add_component()` changes
+        the set, so a frame does no `isinstance` work and no lookups on
+        components without the method. The method itself is looked up on every
+        call, so replacing it later (on the class or the instance) is seen. A
+        method added to a component that did not have it is seen only after the
+        next `add_component()`. The list is a snapshot: a component added by a
+        call takes part from the next dispatch on."""
+        entries = self._dispatch_cache.get(method_name)
+        if entries is None:
+            entries = self._dispatch_cache[method_name] = tuple(
+                (component if isinstance(component, Behaviour) else None, component)
+                for component in self._components.values()
+                if callable(getattr(component, method_name, None))
+            )
+        for behaviour, component in entries:
+            if behaviour is None or behaviour.enabled:
+                getattr(component, method_name)(*args, **kwargs)

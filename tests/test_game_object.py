@@ -428,6 +428,179 @@ def test_plain_component_without_enabled_flag_always_runs():
     assert calls == [1]
 
 
+# ── component dispatch (cached bound methods) ───────────────────────────────
+
+
+def _recorder(log, tag):
+    class _Rec(Behaviour):
+        def update(self):
+            log.append(tag)
+
+        def draw(self, surface):
+            log.append((tag, surface))
+
+    _Rec.__name__ = f"Rec{tag}"
+    return _Rec
+
+
+def test_dispatch_calls_components_in_the_order_they_were_added(fake_ticks):
+    log = []
+    go = GameObject()
+    for tag in "abc":
+        go.add_component(_recorder(log, tag))
+
+    go.update()
+    go.update()
+
+    assert log == ["a", "b", "c", "a", "b", "c"]
+
+
+def test_dispatch_sees_a_component_added_after_the_first_frame(fake_ticks):
+    log = []
+    go = GameObject()
+    go.add_component(_recorder(log, "a"))
+    go.update()
+
+    go.add_component(_recorder(log, "b"))
+    go.update()
+
+    assert log == ["a", "a", "b"]
+
+
+def test_dispatch_replacing_a_component_type_uses_the_new_one(fake_ticks):
+    log = []
+
+    class _Same(Behaviour):
+        def __init__(self, tag):
+            super().__init__()
+            self.tag = tag
+
+        def update(self):
+            log.append(self.tag)
+
+    go = GameObject()
+    go.add_component(_Same, tag="old")
+    go.update()
+
+    go.add_component(_Same, tag="new")
+    go.update()
+
+    assert log == ["old", "new"]
+
+
+def test_dispatch_skips_components_without_the_method(fake_ticks):
+    log = []
+
+    class _NoUpdate(Component):
+        pass
+
+    go = GameObject()
+    go.add_component(_NoUpdate)
+    go.add_component(_recorder(log, "a"))
+
+    go.update()
+    go.update()
+
+    assert log == ["a", "a"]
+
+
+def test_dispatch_passes_arguments_through(fake_ticks):
+    log = []
+    surface = pygame.Surface((1, 1))
+    go = GameObject()
+    go.add_component(_recorder(log, "a"))
+
+    go.draw(surface)
+
+    assert log == [("a", surface)]
+
+
+def test_dispatch_reads_enabled_on_every_call(fake_ticks):
+    log = []
+    go = GameObject()
+    comp = go.add_component(_recorder(log, "a"))
+
+    go.update()
+    comp.enabled = False
+    go.update()
+    comp.enabled = True
+    go.update()
+
+    assert log == ["a", "a"]
+
+
+def test_dispatch_respects_the_active_flag_with_a_warm_cache(fake_ticks):
+    log = []
+    go = GameObject()
+    go.add_component(_recorder(log, "a"))
+    go.update()
+
+    go.active = False
+    go.update()
+    go.active = True
+    go.update()
+
+    assert log == ["a", "a"]
+
+
+def test_dispatch_on_enable_and_on_disable_reach_components():
+    log = []
+
+    class _Toggle(Component):
+        def on_enable(self):
+            log.append("on")
+
+        def on_disable(self):
+            log.append("off")
+
+    go = GameObject()
+    go.add_component(_Toggle)
+
+    go.active = False
+    go.active = True
+
+    assert log == ["off", "on"]
+
+
+def test_dispatch_sees_a_method_patched_on_the_class_between_frames(
+    fake_ticks, monkeypatch
+):
+    log = []
+    rec = _recorder(log, "a")
+    go = GameObject()
+    go.add_component(rec)
+    go.update()  # warms the cache
+
+    monkeypatch.setattr(rec, "update", lambda self: log.append("patched"))
+    go.update()
+
+    assert log == ["a", "patched"]
+
+
+def test_dispatch_sees_a_method_patched_on_the_instance_between_frames(fake_ticks):
+    log = []
+    go = GameObject()
+    comp = go.add_component(_recorder(log, "a"))
+    go.update()
+
+    comp.update = lambda: log.append("patched")  # type: ignore[method-assign]
+    go.update()
+
+    assert log == ["a", "patched"]
+
+
+def test_dispatch_cache_is_per_object():
+    log = []
+    first, second = GameObject(), GameObject()
+    first.add_component(_recorder(log, "a"))
+    second.add_component(_recorder(log, "b"))
+
+    first.update()
+    second.update()
+
+    assert log == ["a", "b"]
+
+
 # ── require_component / require_image ───────────────────────────────────────
 
 
