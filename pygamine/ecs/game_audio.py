@@ -40,11 +40,13 @@ GameAudio.
 
 from __future__ import annotations
 
+import errno
 import os
 from typing import ClassVar, Union
 
 from pygame import mixer
 
+from pygamine import web
 from pygamine.util.math_utils import clamp01
 
 # Music no longer plays on a channel; kept so the channel stays reserved and
@@ -105,10 +107,20 @@ class GameAudio:
         repeats after the first play; -1 loops forever. If the file can't be
         loaded this raises and the music already playing (and its paused
         state) is left as it was."""
-        mixer.music.load(os.fspath(path))
+        file = os.fspath(path)
+        # Checked here, not left to mixer.music.load(): in the browser pygbag's
+        # load() stops the current track first and treats a path that is not a
+        # file as a URL to fetch, so a missing file would silence the music
+        # without raising.
+        if not os.path.isfile(file):
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), file)
+        mixer.music.load(file)
         GameAudio._apply_music_volume()
-        # mixer.music counts total plays for n >= 1, Channel.play extra repeats.
-        mixer.music.play(loops + 1 if loops > 0 else loops)
+        # Desktop pygame's mixer.music.play(n) counts total plays for n >= 1
+        # (Channel.play counts extra repeats). In the browser pygbag replaces
+        # mixer.music with its own player, which counts extra repeats, so loops
+        # passes through unchanged there.
+        mixer.music.play(loops if web.is_web() or loops <= 0 else loops + 1)
         self._music_paused = False
 
     def pause_music(self) -> None:
