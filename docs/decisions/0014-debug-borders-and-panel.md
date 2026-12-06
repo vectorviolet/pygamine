@@ -18,11 +18,19 @@ numbers in the panel, in every game, without a cost while they are off.
   gets no UI outlines and `Panel: -`). Declaring the attribute on `Application` would have
   made it `PanelManager | None` for every game's type checker. `PanelManager.current_objects()`
   lists the open panel, and `GameObject.children` is walked so labels inside a button are
-  outlined too. Inactive objects and objects without a size are skipped. The object under the
+  outlined too. Each object is outlined once, compared by identity: a child that is also a
+  panel entry (the panel loader's `parent:` does both) shows under its panel key, any other
+  child as `parent/child`. Skipped: inactive objects, objects without a size, and objects whose
+  `shown` is false (a hidden `Tooltip` stays `active` with its old rect). Content an object
+  owns without parenting it (a `ScrollingPanel` takes its targets out of the panel) is exposed
+  through an optional `debug_objects()` returning (name, rect) pairs clipped to what is visible. The object under the
   mouse is the last drawn one that contains the mouse position, highlighted thicker with its
   name, position and size.
 - **World sprites:** `Application.draw_debug_borders()` is a hook (no-op); a game outlines its
-  own sprites with `Debug.draw_rect()`, `draw_circle()` and `draw_label()`. `draw_debug()` is
+  own sprites with `Debug.draw_rect()`, `draw_circle()` and `draw_label()` (a shape outside the
+  surface gets no label, a partly visible one a label moved onto the surface). Games that draw
+  their UI by hand (The Hunted, Logic Games) have no panel manager: for them the hook is the way,
+  the engine only adds the F1 panel. `draw_debug()` is
   unchanged and still runs only with F1 on, so existing overrides (Chokepoint's) work as before.
   Extra panel lines come from `Application.debug_lines()`.
 - **Work time:** `FrameStats.begin_work()` right after the wait for the cap and `end_work()`

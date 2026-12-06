@@ -506,3 +506,57 @@ def test_draw_still_takes_the_games_own_info_list(font):
     Debug.draw(surface, font, [("Game", {"enemies": 3})])
 
     assert surface.get_at((8, 8)) == pygame.Color("white")
+
+
+def test_a_child_that_is_also_a_panel_object_is_collected_once():
+    """PanelLoader both parents a child and adds it to the panel."""
+    grandchild = _Thing((12, 12, 2, 2), name="g")
+    child = _Thing((11, 11, 6, 6), children=[grandchild], name="c")
+    parent = _Thing((10, 10, 50, 20), children=[child])
+    inner = _Thing((13, 13, 1, 1), name="inner")
+    child.children = (*child.children, inner)  # a child that is only a child
+    items = [("parent", parent), ("child", child), ("grandchild", grandchild)]
+
+    found = Debug.collect_objects(items)
+
+    assert [o.name for o in found] == ["parent", "child", "child/inner", "grandchild"]
+
+
+def test_a_shared_child_is_collected_once_at_any_depth():
+    leaf = _Thing((12, 12, 2, 2), name="leaf")
+    middle = _Thing((11, 11, 6, 6), children=[leaf], name="middle")
+    top = _Thing((10, 10, 50, 20), children=[middle, leaf])
+
+    found = Debug.collect_objects([("top", top)])
+
+    assert [o.name for o in found] == ["top", "top/middle", "top/middle/leaf"]
+
+
+def test_labels_of_shapes_outside_the_surface_are_not_drawn():
+    surface = pygame.Surface((100, 100))
+    surface.fill(GRAY)
+
+    Debug.draw_rect(surface, (500, 500, 30, 10), label="far")
+    Debug.draw_circle(surface, (-300, 50), 20, label="far")
+    Debug.draw_rect(surface, (-300, 50, 30, 10), label="far")
+
+    assert all(
+        surface.get_at((x, y)) == GRAY for x in range(100) for y in range(100)
+    )  # no label at the edges
+
+
+def test_a_partly_visible_shape_keeps_its_clamped_label():
+    surface = pygame.Surface((100, 100))
+    surface.fill(GRAY)
+
+    Debug.draw_rect(surface, (-20, 50, 40, 20), label="partly")
+
+    assert surface.get_at((1, 45)) != GRAY or surface.get_at((1, 41)) != GRAY
+
+
+def test_debug_lines_with_newlines_are_split_into_panel_lines():
+    panel, stats, _ = _panel()
+
+    panel.draw(pygame.Surface((400, 300)), stats, ["a\nb", "c"])
+
+    assert panel._key[-3:] == ("a", "b", "c")

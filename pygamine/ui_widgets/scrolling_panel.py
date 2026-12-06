@@ -104,6 +104,19 @@ class ScrollingPanel(GameObject):
         # applied last to win.
         self._apply_offset()
 
+    def debug_objects(self) -> list[tuple[str, pygame.Rect]]:
+        """The content for the F2 borders: (name, rect) of each target that is
+        active and visible, its rect clipped to the viewport (the targets are
+        not in the panel, so the debug walk can't find them otherwise)."""
+        owned = []
+        for name, obj in zip(self._target_names, self._targets):
+            if not getattr(obj, "active", True):
+                continue
+            visible = obj.rect.clip(self.rect)
+            if visible.width > 0 and visible.height > 0:
+                owned.append((name, visible))
+        return owned
+
     def _apply_offset(self) -> None:
         offset = round(self._offset)
         for obj, base_y in zip(self._targets, self._base_y):

@@ -158,12 +158,13 @@ class DebugPanel:
     def draw(
         self, surface: pygame.Surface, stats: FrameStats, lines: Sequence[str]
     ) -> None:
-        """Draws the timing lines of `stats`, then `lines`."""
+        """Draws the timing lines of `stats`, then `lines` (an entry with
+        newlines becomes several lines)."""
         now = self._clock()
         if now - self._timing_at >= self.REFRESH_SECONDS:
             self._timing = stats.lines() + stats.work_lines()
             self._timing_at = now
-        key = (*self._timing, *lines)
+        key = (*self._timing, *(part for line in lines for part in line.split("\n")))
         if self._surface is None or key != self._key:
             self._surface = self._render(key)
             self._key = key
@@ -263,25 +264,43 @@ class Debug:
 
     @staticmethod
     def collect_objects(items: Iterable[tuple[str, Any]]) -> list[DebugObject]:
-        """The active objects with a visible rect among `items` (name, object
-        pairs, e.g. `PanelManager.current_objects()`) and their children, in
-        draw order. A child is named `parent/child` (its type when it has no
-        name)."""
+        """The objects with a visible rect among `items` (name, object pairs,
+        e.g. `PanelManager.current_objects()`) and their children, in draw
+        order, each once. A panel entry is named by its key; a child that is not
+        a panel entry itself is named `parent/child` (its type when it has no
+        name). Skipped: inactive objects, objects with no size, and objects
+        whose `shown` is false (a hidden `Tooltip` keeps its rect and
+        `active`). An object may expose content it owns without parenting it
+        with `debug_objects()`, a list of (name, rect) pairs already clipped to
+        what is visible (`ScrollingPanel` does)."""
+        entries = list(items)
+        seen = {id(obj) for _, obj in entries}  # a panel entry is walked as itself
         found: list[DebugObject] = []
-        for name, obj in items:
-            Debug._collect(name, obj, found)
+        for name, obj in entries:
+            Debug._collect(name, obj, found, seen)
         return found
 
     @staticmethod
-    def _collect(name: str, obj: Any, found: list[DebugObject]) -> None:
+    def _collect(name: str, obj: Any, found: list[DebugObject], seen: set[int]) -> None:
         rect = getattr(obj, "rect", None)
         if not isinstance(rect, pygame.Rect) or not getattr(obj, "active", True):
             return
+        if not getattr(obj, "shown", True):
+            return
         if rect.width > 0 and rect.height > 0:
             found.append(DebugObject(name, rect.copy()))
+        owned = getattr(obj, "debug_objects", None)
+        if owned is not None:
+            for owned_name, owned_rect in owned():
+                found.append(DebugObject(f"{name}/{owned_name}", owned_rect.copy()))
         for child in getattr(obj, "children", ()):
+            if id(child) in seen:
+                continue  # a panel entry, or already reached through another parent
+            seen.add(id(child))
             child_name = child.name if child.name != DEFAULT_GAME_OBJECT_NAME else None
-            Debug._collect(f"{name}/{child_name or type(child).__name__}", child, found)
+            Debug._collect(
+                f"{name}/{child_name or type(child).__name__}", child, found, seen
+            )
 
     @staticmethod
     def object_at(
@@ -318,10 +337,12 @@ class Debug:
         width: int = 1,
     ) -> None:
         """Outlines `rect`, with `label` above it (below it when there is no
-        room above). For a game's `draw_debug_borders()`."""
+        room above). No label when `rect` is outside `surface`; a partly visible
+        one keeps it, moved onto the surface. For a game's
+        `draw_debug_borders()`."""
         rect = pygame.Rect(rect)
         pygame.draw.rect(surface, color, rect, width)
-        if label is not None:
+        if label is not None and rect.colliderect(surface.get_rect()):
             text = Debug._label_surface(label, color)
             above = text.get_rect(bottomleft=rect.topleft)
             if above.top < 0:
@@ -337,10 +358,12 @@ class Debug:
         label: str | None = None,
         width: int = 1,
     ) -> None:
-        """Outlines a circle, with `label` above it. For a game's
-        `draw_debug_borders()`."""
+        """Outlines a circle, with `label` above it (no label when it is
+        outside `surface`). For a game's `draw_debug_borders()`."""
         pygame.draw.circle(surface, color, center, radius, width)
-        if label is not None:
+        bounds = pygame.Rect(0, 0, 2 * radius, 2 * radius)
+        bounds.center = (round(center[0]), round(center[1]))
+        if label is not None and bounds.colliderect(surface.get_rect()):
             text = Debug._label_surface(label, color)
             area = text.get_rect(midbottom=(center[0], center[1] - radius))
             if area.top < 0:
