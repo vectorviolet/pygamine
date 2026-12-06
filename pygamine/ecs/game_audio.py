@@ -40,6 +40,7 @@ GameAudio.
 
 from __future__ import annotations
 
+import errno
 import os
 from typing import ClassVar, Union
 
@@ -106,7 +107,14 @@ class GameAudio:
         repeats after the first play; -1 loops forever. If the file can't be
         loaded this raises and the music already playing (and its paused
         state) is left as it was."""
-        mixer.music.load(os.fspath(path))
+        file = os.fspath(path)
+        # Checked here, not left to mixer.music.load(): in the browser pygbag's
+        # load() stops the current track first and treats a path that is not a
+        # file as a URL to fetch, so a missing file would silence the music
+        # without raising.
+        if not os.path.isfile(file):
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), file)
+        mixer.music.load(file)
         GameAudio._apply_music_volume()
         # Desktop pygame's mixer.music.play(n) counts total plays for n >= 1
         # (Channel.play counts extra repeats). In the browser pygbag replaces
