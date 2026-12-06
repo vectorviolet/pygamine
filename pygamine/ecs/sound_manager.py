@@ -11,8 +11,8 @@ class SoundManager:
     Takes an arbitrary channel number -- use this directly for a channel of
     your own (e.g. per-category SFX with independent volume). Stick to the
     channels GameAudio reserves and leaves alone (1 and 2, below
-    RESERVED_CHANNELS): channel 0 is its music, and the rest are its SFX pool.
-    GameAudio builds its music API and pause/resume state on top of this.
+    RESERVED_CHANNELS); the rest are its SFX pool. Channel 0 is reserved too
+    but unused: GameAudio streams its music through pygame.mixer.music.
     """
 
     @staticmethod

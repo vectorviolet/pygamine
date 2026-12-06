@@ -65,6 +65,9 @@ class Application:
     `self.display` (a Display); every display method and attribute below
     forwards to it, so subclasses and games keep using Application directly."""
 
+    # Web only: set once the first frame told the page the game runs.
+    _running_announced = False
+
     # Cycle order for F11 / cycle_window_mode(); see display.WINDOW_MODES.
     WINDOW_MODES: tuple[WindowMode, ...] = WINDOW_MODES
 
@@ -497,6 +500,10 @@ class Application:
         self._poll_web_fullscreen()
         self.notice_slot.draw(self.window)  # last: on top of everything
         self._present()
+        if not self._running_announced:
+            self._running_announced = True
+            if web.is_web():
+                web.announce_running()  # the browser smoke test waits for this
 
     def _show_private_window_notice(self) -> None:
         if web.private_window_notice_shown():
