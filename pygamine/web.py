@@ -69,6 +69,21 @@ def storage_available() -> bool:
     return True
 
 
+# The page flag and console line `announce_running()` sets: the "game is up" signal
+# that `pygamine.devtools.web_smoke` waits for (ADR 0012).
+RUNNING_FLAG = "pygamineRunning"
+RUNNING_LINE = "pygamine: running"
+
+
+def announce_running() -> None:
+    """Tells the page the game ran its first frame: sets `window.pygamineRunning`
+    to true and prints `pygamine: running` to the console. `Application` calls it
+    once, after the first frame of `run_async()`; the browser smoke test
+    (`pygamine.devtools.web_smoke`) waits for that flag."""
+    setattr(_window(), RUNNING_FLAG, True)
+    print(RUNNING_LINE)
+
+
 def open_in_new_tab(url: str) -> None:
     """Opens `url` in a new browser tab. Needs a click or key press (a button
     press is one), or the browser's pop-up blocker refuses."""
