@@ -57,6 +57,7 @@ def test_the_page_script_blocks_the_browsers_own_f11(browser):
     web.watch_fullscreen()
     script = browser.evals[-1]
     assert '"F11"' in script and "preventDefault" in script
+    assert '"F1"' in script  # the browser's help page must not open over the game
     assert ".catch(" in script  # a refused request must not go unhandled
 
 

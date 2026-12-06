@@ -263,3 +263,24 @@ def test_loaded_from_yaml_adopts_targets_declared_after_it(tmp_path, parent):
     assert "title" not in pm["credits"] and "back" in pm["credits"]
     assert (scroller.rect.topleft, scroller.rect.size) == ((0, 100), (200, 200))
     assert scroller.speed == 50 and scroller.loop is False
+
+
+def test_debug_borders_cover_the_content_clipped_to_the_viewport(parent):
+    from pygamine.app.debug import Debug
+
+    first, second = Block(300), Block(340)
+    panel = _panel_with(
+        credits=_scroller(parent, ["first", "second"]), first=first, second=second
+    )
+    scroller = panel["credits"]
+    scroller.on_panel_loaded(panel)
+    scroller.rect.topleft = (0, 0)
+    scroller.rect.size = (100, 100)
+    first.rect.y, second.rect.y = 90, 150  # half in the viewport, one below it
+
+    found = Debug.collect_objects(panel.items())
+
+    assert [(o.name, tuple(o.rect)) for o in found] == [
+        ("credits", (0, 0, 100, 100)),
+        ("credits/first", (0, 90, 100, 10)),
+    ]

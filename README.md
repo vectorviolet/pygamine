@@ -71,7 +71,7 @@ matching dependency entry.
 | `app.camera` | `Camera` | Edge-scroll camera with world↔screen transforms |
 | `app.pacing` | `FramePacer` | Frame cap behind `Application.set_fps_limit()`: sleeps, then spins the last 1.5 ms, so 144/165 are exact. `Application.fps`, `refresh_rate()` and `set_vsync()` (always False for now, ADR 0013) sit next to it |
 | `app.splash_screen` | splash helper | Pre-loop splash render |
-| `app.debug` | `Debug`, `FrameStats` | Live state overlay (F1): `Application` adds FPS and average/worst frame time over the last second; `Debug.get_font()` caches the font. Steam/NVIDIA overlay FPS counters show N/A for pygame-ce desktop games (frames go through SDL's window surface, not a graphics swap chain), so this panel is the in-game FPS readout |
+| `app.debug` | `Debug`, `FrameStats`, `DebugPanel` | Debug overlays. F1: `Application` draws a panel (FPS, frame time and work time without the wait for the cap, frame cap and screen refresh rate, window mode and size, canvas size, current panel, object under the mouse, game and pygamine versions, plus the lines of `debug_lines()`); a game's own `draw_debug()` still works. F2: borders around the current panel's objects, the one under the mouse highlighted; a game outlines its world sprites in `draw_debug_borders()` with `Debug.draw_rect()`/`draw_circle()`/`draw_label()` (ADR 0014). `Debug.get_font()` caches the font. Steam/NVIDIA overlay FPS counters show N/A for pygame-ce desktop games (frames go through SDL's window surface, not a graphics swap chain), so this panel is the in-game FPS readout |
 
 ### Assets
 | Module | Exports |

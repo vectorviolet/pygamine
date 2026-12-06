@@ -691,3 +691,15 @@ def test_set_parent_between_parents_with_same_effective_state_fires_nothing():
     child.set_parent(first)
     child.set_parent(second)
     assert events == []
+
+
+def test_children_lists_the_objects_parented_to_this_one():
+    parent, first, second = GameObject("p"), GameObject("a"), GameObject("b")
+    assert parent.children == ()
+
+    first.set_parent(parent)
+    second.set_parent(parent)
+    assert parent.children == (first, second)
+
+    first.set_parent(None)
+    assert parent.children == (second,)

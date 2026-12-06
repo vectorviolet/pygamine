@@ -465,3 +465,28 @@ def test_loader_validation_names_panel_and_object(
         )
     assert "'b' in panel 'hud'" in str(info.value)
     assert "hud" not in loader.panel_manager  # nothing half-loaded
+
+
+def test_a_hidden_tooltip_is_not_outlined_or_the_object_under_the_mouse(manager):
+    """F2 (Debug.collect_objects): `hide()` leaves `active` and the rect as they
+    were, so the debug walk must go by `shown`."""
+    from pygamine.app.debug import Debug
+
+    button = Button((100, 100, 50, 20))
+    tip = Tooltip(manager, button, SCREEN, "tip.pause", "pause")
+    tip.rect.topleft = (100, 100)
+    tip.rect.size = (50, 20)
+    items = [("button", button), ("button.tooltip", tip)]
+
+    assert not tip.shown
+    assert [o.name for o in Debug.collect_objects(items)] == ["button"]
+
+    tip._shown = True  # as show() leaves it
+    assert [o.name for o in Debug.collect_objects(items)] == [
+        "button",
+        "button.tooltip",
+    ]
+    tip.hide()
+    found = Debug.collect_objects(items)
+    hit = Debug.object_at(found, (110, 105))
+    assert hit is not None and hit.name == "button"

@@ -144,7 +144,10 @@ if TYPE_CHECKING:
         user_data_dir as user_data_dir,
         packaged_data_dir as packaged_data_dir,
     )
-    from pygamine.assets.version import game_version as game_version
+    from pygamine.assets.version import (
+        game_version as game_version,
+        pygamine_version as pygamine_version,
+    )
     from pygamine.app.notice import PillStyle as PillStyle
     from pygamine.app.version_label import (
         VersionLabel as VersionLabel,
@@ -253,6 +256,7 @@ _EXPORTS: dict[str, str] = {
     "user_data_dir": "pygamine.assets.paths",
     "packaged_data_dir": "pygamine.assets.paths",
     "game_version": "pygamine.assets.version",
+    "pygamine_version": "pygamine.assets.version",
     "VersionLabel": "pygamine.app.version_label",
     "VersionLabelStyle": "pygamine.app.version_label",
     "PillStyle": "pygamine.app.notice",

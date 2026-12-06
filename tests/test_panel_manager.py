@@ -244,3 +244,19 @@ def test_draw_does_not_fill_when_current_panel_has_no_matching_color():
     pm.draw(surface)
 
     assert surface.get_at((5, 5)) == (1, 2, 3, 255)
+
+
+def test_current_objects_lists_the_open_panels_objects_in_order():
+    pm = PanelManager(starting_tab="menu")
+    first, second, other = _Tracked(), _Tracked(), _Tracked()
+    pm.add_object("menu", "first", first)
+    pm.add_object("menu", "second", second)
+    pm.add_object("game", "other", other)
+
+    assert pm.current_objects() == [("first", first), ("second", second)]
+    pm.open_panel("game")
+    assert pm.current_objects() == [("other", other)]
+
+
+def test_current_objects_is_empty_when_the_panel_does_not_exist():
+    assert PanelManager(starting_tab="nowhere").current_objects() == []

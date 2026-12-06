@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import ValuesView
+from collections.abc import ItemsView, ValuesView
 from typing import Any
 
 import pygame
@@ -34,6 +34,9 @@ class GameObjectDict:
 
     def values(self) -> ValuesView[Any]:
         return self._objects.values()
+
+    def items(self) -> ItemsView[str, Any]:
+        return self._objects.items()
 
     def clear(self) -> None:
         """Removes every object, calling its `on_removed()` hook if it has one."""
