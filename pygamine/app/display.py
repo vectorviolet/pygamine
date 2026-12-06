@@ -396,6 +396,22 @@ class Display:
         self.clear_resolution_override()
         self._mode_setters["fullscreen"]()
 
+    # ── refresh rate ────────────────────────────────────────────────────
+
+    @staticmethod
+    def refresh_rate() -> int | None:
+        """Refresh rate in Hz of the display the window is on, or None when
+        there is no window yet or the system can't tell (SDL reports 0). Read
+        from SDL on every call, so it follows a window mode change or a move
+        to another monitor."""
+        if not pygame.display.get_init():
+            return None
+        try:
+            rate = pygame.display.get_current_refresh_rate()
+        except pygame.error:  # no open window
+            return None
+        return rate if rate > 0 else None
+
     # ── mouse and present ───────────────────────────────────────────────
 
     def _sync_mouse_scale(self) -> None:

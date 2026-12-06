@@ -17,6 +17,7 @@ from pygamine.app.display import (
     fit_rect as fit_rect,
 )
 from pygamine.app.debug import Debug, FrameStats
+from pygamine.app.pacing import FramePacer, validate_fps_limit
 from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
@@ -106,6 +107,7 @@ class Application:
         directory, so pass an absolute one, e.g. built with
         `pygamine.resource_path(...)`."""
         self._is_running = False
+        # The frame cap in fps, 0 = no cap (set_fps_limit() changes it).
         self._fps = fps
         self._is_in_debug_mode = False
         # The logical canvas size: starts as the constructor `size` and is
@@ -171,7 +173,9 @@ class Application:
         self._start_frame_clock()
 
     def _start_frame_clock(self) -> None:
+        # Not the pacing (FramePacer does that): games read clock.get_time().
         self.clock = pygame.time.Clock()
+        self._pacer = FramePacer()
         # Frame times over the last second, for the F1 overlay.
         self.frame_stats = FrameStats()
 
@@ -256,6 +260,59 @@ class Application:
         picked, render_scale changed, ...) -- e.g. resize a camera viewport
         or re-anchor UI chrome to the new edges. No-op by default."""
         pass
+
+    # region Frame rate
+
+    @property
+    def fps_limit(self) -> int | None:
+        """The frame cap in frames per second, None for no cap."""
+        return self._fps or None
+
+    def set_fps_limit(self, fps: int | None) -> None:
+        """Change the frame cap while the game runs: a positive number of
+        frames per second, or None for no cap. Raises TypeError for a value
+        that is not an int and ValueError for 0 or a negative number (the
+        cap stays as it was). The constructor's `fps` is the starting cap.
+        On the web it does nothing besides checking the value: the browser
+        paces the frames, and `fps_limit` keeps the starting cap."""
+        limit = validate_fps_limit(fps)
+        if web.is_web():
+            return
+        self._fps = limit or 0
+
+    @property
+    def fps(self) -> float | None:
+        """Measured frames per second over the last second, None before two
+        frames have run. Works with the F1 overlay off; it is the same
+        `frame_stats` the overlay reads. Includes the wait for the cap, so it
+        is the rate the player actually gets."""
+        return self.frame_stats.fps
+
+    def refresh_rate(self) -> int | None:
+        """Refresh rate in Hz of the display the window is on, None when
+        unknown (and always on the web, where the browser owns the screen).
+        Read fresh on each call, so it follows window mode changes and
+        monitor moves."""
+        if web.is_web():
+            return None
+        return self.display.refresh_rate()
+
+    def set_vsync(self, enabled: bool) -> bool:  # noqa: PLR6301 (stub, see doc)
+        """Ask for VSync; returns whether VSync is active afterwards.
+
+        Always False for now, so a game falls back to a plain cap at
+        `refresh_rate()`. pygame-ce's `vsync` flag only takes effect on the
+        first window it creates: after any later `set_mode()` (every window
+        mode change) `pygame.display.is_vsync()` still says True while
+        frames run unlocked. Making it work means recreating the video
+        system on each mode change (see docs/decisions/0013-fps-limit-and-vsync.md)
+        or moving to SCALED/OPENGL, which changes how the game is drawn and
+        is the owner's call. On the web the browser always syncs frames, and
+        this is False too."""
+        assert isinstance(enabled, bool), "enabled must be a bool"
+        return False
+
+    # endregion
 
     # region Display delegates (see Display for the behavior)
 
@@ -459,6 +516,7 @@ class Application:
         (self.window) instead would never actually reach the screen, since
         nothing would blit that canvas until the main loop below starts."""
         if self.splash is not None:
+            # The splash paces itself with `clock.tick(fps)`: 0 means no cap.
             self.splash.run(self.display_surface, self.clock, self._fps)
 
     def _start(self) -> None:
@@ -484,7 +542,7 @@ class Application:
 
     def _frame(self) -> None:
         """One iteration of the main loop, shared by `run()` and `run_async()`."""
-        self.clock.tick(self._fps)
+        self._wait_for_next_frame()
         self.frame_stats.tick()
         if self._private_window_notice_due:
             self._private_window_notice_due = False
@@ -504,6 +562,14 @@ class Application:
             self._running_announced = True
             if web.is_web():
                 web.announce_running()  # the browser smoke test waits for this
+
+    def _wait_for_next_frame(self) -> None:
+        if web.is_web():
+            # The browser paces frames; keep the old call as it was.
+            self.clock.tick(self._fps)
+            return
+        self._pacer.tick(self._fps)
+        self.clock.tick()  # no cap: only records the frame time
 
     def _show_private_window_notice(self) -> None:
         if web.private_window_notice_shown():

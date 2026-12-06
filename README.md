@@ -69,6 +69,7 @@ matching dependency entry.
 | `app.application` | `Application` | Top-level run loop (`init/run/handle_event/update/draw`), fullscreen toggle, debug overlay hook, `self.splash`/`show_splash()`, opt-in `fixed_aspect` letterboxing |
 | `app.mouse` | `Mouse` | Cursor position; named hardware cursor states (`set_cursors`/`set_cursor_state`, scaled with the window, software fallback) or a software custom-cursor `GameObject` |
 | `app.camera` | `Camera` | Edge-scroll camera with world↔screen transforms |
+| `app.pacing` | `FramePacer` | Frame cap behind `Application.set_fps_limit()`: sleeps, then spins the last 1.5 ms, so 144/165 are exact. `Application.fps`, `refresh_rate()` and `set_vsync()` (always False for now, ADR 0013) sit next to it |
 | `app.splash_screen` | splash helper | Pre-loop splash render |
 | `app.debug` | `Debug`, `FrameStats` | Live state overlay (F1): `Application` adds FPS and average/worst frame time over the last second; `Debug.get_font()` caches the font. Steam/NVIDIA overlay FPS counters show N/A for pygame-ce desktop games (frames go through SDL's window surface, not a graphics swap chain), so this panel is the in-game FPS readout |
 
