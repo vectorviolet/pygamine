@@ -107,8 +107,10 @@ class Application:
         directory, so pass an absolute one, e.g. built with
         `pygamine.resource_path(...)`."""
         self._is_running = False
-        # The frame cap in fps, 0 = no cap (set_fps_limit() changes it).
-        self._fps = fps
+        # The frame cap in fps, 0 = no cap (set_fps_limit() changes it). Checked
+        # like set_fps_limit() does, so fps_limit never reports a value the setter
+        # would reject.
+        self._fps = 0 if fps == 0 else validate_fps_limit(fps) or 0
         self._is_in_debug_mode = False
         # The logical canvas size: starts as the constructor `size` and is
         # kept equal to the canvas by _on_canvas_resized() (the canvas is
@@ -143,6 +145,9 @@ class Application:
         self._label_on_settle = False
         if web.is_web():
             web.watch_fullscreen()  # before the first F11 reaches the browser
+        # Before the Display: its first set_mode() fires on_canvas_resized(), where
+        # a subclass may already read `fps` or `clock`.
+        self._start_frame_clock()
         # Must run after pygame.init() and before the first set_mode() below
         # (Display queries the desktop size).
         self.display = Display(
@@ -170,7 +175,6 @@ class Application:
         else:
             self.set_fullscreen()
         self.center_window()
-        self._start_frame_clock()
 
     def _start_frame_clock(self) -> None:
         # Not the pacing (FramePacer does that): games read clock.get_time().
@@ -273,6 +277,10 @@ class Application:
         frames per second, or None for no cap. Raises TypeError for a value
         that is not an int and ValueError for 0 or a negative number (the
         cap stays as it was). The constructor's `fps` is the starting cap.
+        Careful: a game that moves things a fixed step per frame (instead of
+        by elapsed time) runs faster or slower with the cap. The cap is exact
+        now (165 means 165 frames a second, where `Clock.tick(165)` gave
+        about 152).
         On the web it does nothing besides checking the value: the browser
         paces the frames, and `fps_limit` keeps the starting cap."""
         limit = validate_fps_limit(fps)

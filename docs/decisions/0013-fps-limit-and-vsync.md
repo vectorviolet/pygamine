@@ -79,5 +79,14 @@ wanted; (b) SCALED, which changes how the whole game is drawn and did not lock h
 - Games that set `app._fps` directly (chokepoint's benchmark script) still work.
 - `Application.clock.tick()` no longer sleeps; the pacer does. The splash still paces itself
   with `clock.tick(fps)` and the cap at the time it starts.
-- The first frame time after a splash is the splash's whole duration (it sits in
-  `frame_stats` for one second); not changed here.
+- A splash shown in the middle of the loop (not the startup one, which runs before the first
+  `frame_stats.tick()`) puts its whole duration into `frame_stats` for one second; not
+  changed here.
+- **Not the same frame rate as before:** the cap is exact now. At 165 the old `Clock.tick`
+  ran about 152 fps and the pacer runs 165 (about 8.5% faster); a game that steps its
+  simulation per frame instead of by elapsed time runs that much faster at the same cap.
+- `clock.get_rawtime()` now includes the wait for the cap (the old `tick()` slept inside it);
+  `get_time()` and `get_fps()` are unchanged.
+- The constructor checks `fps` like `set_fps_limit()` (0 = no cap still works; negatives and
+  non-ints raise), so `fps_limit` never returns a value the setter rejects. The active games
+  pass 60 or 165.

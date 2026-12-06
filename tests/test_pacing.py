@@ -181,12 +181,42 @@ def test_frame_uses_the_pacer_with_the_current_cap(monkeypatch):
     assert caps == [60, 0, 30]
 
 
-def test_frame_keeps_the_pygame_clock_for_games_that_read_it():
-    app = _App(fps=0)
+def test_frame_records_the_frame_on_the_pygame_clock_without_a_cap():
+    """Games read clock.get_time(): each frame must still call clock.tick(),
+    with no cap (the pacer does the waiting)."""
+    app = _App(fps=60)
+    ticks: list[tuple] = []
+    real = app.clock
+
+    class _Spy:
+        def tick(self, *args):
+            ticks.append(args)
+            return real.tick(*args)
+
+    app.clock = _Spy()  # type: ignore[assignment]
+    app._pacer.tick = lambda fps: None  # type: ignore[method-assign]
     app._frame()
     app._frame()
-    assert app.clock.get_time() >= 0
-    assert app.clock.get_fps() >= 0
+    assert ticks == [(), ()]
+
+
+def test_fps_can_be_read_while_the_application_is_being_built():
+    seen: list[object] = []
+
+    class _Early(Application):
+        def on_canvas_resized(self, new_size):
+            seen.append(self.fps)  # the first call comes from the constructor
+            seen.append(self.clock)
+
+    _Early(size=(320, 240), title="Early", fps=60)
+    assert seen[0] is None
+    assert isinstance(seen[1], pygame.time.Clock)
+
+
+@pytest.mark.parametrize("fps", [-1, 59.94, True])
+def test_constructor_rejects_a_cap_the_setter_would_reject(fps):
+    with pytest.raises((ValueError, TypeError)):
+        Application(size=(320, 240), title="Bad", fps=fps)
 
 
 def test_fps_is_the_frame_stats_value_and_works_outside_debug_mode():
