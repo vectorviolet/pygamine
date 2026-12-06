@@ -103,6 +103,8 @@ def is_fullscreen() -> bool:
 # handling (`preventDefault` on the keydown, in the capture phase; the game still
 # sees the key): without it F11 would toggle the browser's native fullscreen
 # behind the game's back, and the game's idea of the state would go out of sync.
+# F1 (the debug panel) gets the same treatment: the browser would open its own
+# help page over the game.
 # It must be installed before the first F11, hence `watch_fullscreen()` at startup.
 _FULLSCREEN_JS = """
 if (!window.pygamineFullscreen) {
@@ -125,7 +127,7 @@ if (!window.pygamineFullscreen) {
     } catch (error) { failed(); }
   };
   window.addEventListener("keydown", function (event) {
-    if (event.key === "F11") { event.preventDefault(); }
+    if (event.key === "F11" || event.key === "F1") { event.preventDefault(); }
   }, true);
 }
 """
@@ -133,7 +135,7 @@ if (!window.pygamineFullscreen) {
 
 def watch_fullscreen() -> None:
     """Installs the fullscreen page script (once; repeated calls change
-    nothing): it blocks the browser's own F11 handling, catches refused
+    nothing): it blocks the browser's own F11 and F1 (help) handling, catches refused
     requests and latches fullscreen changes. Run it at startup, before the
     first key press, or the first F11 would reach the browser too."""
     _window().eval(_FULLSCREEN_JS)

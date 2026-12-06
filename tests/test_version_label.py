@@ -206,3 +206,39 @@ def test_label_text_is_pixel_crisp_without_antialiasing(label):
 def test_label_text_is_antialiased_by_default(label):
     assert VersionLabelStyle().antialias is True
     assert len(_label_colors(label, antialias=True) - {(0, 0, 0), (255, 255, 255)}) > 0
+
+
+def test_pygamine_version_is_the_version_in_pygamines_pyproject():
+    expected = version_module.read_version(
+        Path(version_module.__file__).parents[2] / "pyproject.toml"
+    )
+
+    assert version_module.pygamine_version() == expected
+
+
+def test_pygamine_version_ignores_another_projects_pyproject(tmp_path, monkeypatch):
+    """A packaged game bundles its own pyproject.toml where pygamine looks."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "game"\nversion = "9.9.9"\n'
+    )
+    fake_module = tmp_path / "pygamine" / "assets" / "version.py"
+    monkeypatch.setattr(version_module, "__file__", str(fake_module))
+    monkeypatch.setattr(
+        version_module.importlib.metadata, "version", lambda name: "1.2.3"
+    )
+
+    assert version_module.pygamine_version() == "1.2.3"
+
+
+def test_pygamine_version_is_unknown_without_a_pyproject_or_metadata(
+    tmp_path, monkeypatch
+):
+    fake_module = tmp_path / "pygamine" / "assets" / "version.py"
+    monkeypatch.setattr(version_module, "__file__", str(fake_module))
+
+    def missing(name):
+        raise version_module.importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(version_module.importlib.metadata, "version", missing)
+
+    assert version_module.pygamine_version() == "unknown"

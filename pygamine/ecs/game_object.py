@@ -57,6 +57,11 @@ class GameObject:
         if old_effective != new_effective:
             self._on_active_changed(new_effective)
 
+    @property
+    def children(self) -> tuple[GameObject, ...]:
+        """The objects parented to this one (a snapshot; `set_parent()` changes it)."""
+        return tuple(self._children)
+
     def set_parent(self, parent: GameObject | None) -> None:
         """Re-parents this object. If that changes whether it is effectively
         active (linked under an inactive parent, or out of one), its

@@ -11,6 +11,7 @@ plain version. The web build is always a release build. See ADR 0007.
 
 from __future__ import annotations
 
+import importlib.metadata
 import tomllib
 from pathlib import Path
 
@@ -57,3 +58,27 @@ def game_version(path: Path | None = None) -> str:
     version = read_version(path if path is not None else project_file())
     packaged = is_packaged() or web.is_web()
     return f"v{version}" if packaged else f"v{version}{DEV_SUFFIX}"
+
+
+def pygamine_version() -> str:
+    """The engine's own version, e.g. `1.0.0` (for the debug panel).
+
+    Read from pygamine's `pyproject.toml` when it sits next to the package (a
+    checkout or a game's `src/pygamine` submodule; the file must be named
+    "pygamine", so a game's own pyproject in a bundle is never mistaken for
+    it), else from the installed distribution's metadata, else `"unknown"`
+    (a packaged build that carries neither)."""
+    pyproject = Path(__file__).resolve().parents[2] / PROJECT_FILE
+    try:
+        with pyproject.open("rb") as file:
+            project = tomllib.load(file).get("project")
+    except (OSError, tomllib.TOMLDecodeError):
+        project = None
+    if isinstance(project, dict) and project.get("name") == "pygamine":
+        version = project.get("version")
+        if isinstance(version, str) and version:
+            return version
+    try:
+        return importlib.metadata.version("pygamine")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"

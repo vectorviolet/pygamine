@@ -16,11 +16,13 @@ from pygamine.app.display import (
     center_window,
     fit_rect as fit_rect,
 )
-from pygamine.app.debug import Debug, FrameStats
+from pygamine.app.debug import Debug, DebugObject, DebugPanel, FrameStats
 from pygamine.app.pacing import FramePacer, validate_fps_limit
 from pygamine.app.mouse import Mouse
 from pygamine.app.splash_screen import SplashScreen
 from pygamine import web
+from pygamine.assets.version import game_version, pygamine_version
+from pygamine.panels.panel_manager import PanelManager
 from pygamine.app.mode_label import ModeLabel
 from pygamine.app.version_label import VersionLabel
 from pygamine.app.notice import (
@@ -91,6 +93,13 @@ class Application:
     fullscreen_width = _Forward[int]("fullscreen_width")
     fullscreen_height = _Forward[int]("fullscreen_height")
 
+    # F2: the object borders.
+    _show_debug_borders = False
+    # Created at the first F1 frame and the first panel text: nothing is built
+    # or measured while F1 is off.
+    _debug_panel: DebugPanel | None = None
+    _debug_versions: str | None = None
+
     def __init__(
         self,
         size: tuple[int, int],
@@ -111,7 +120,7 @@ class Application:
         # like set_fps_limit() does, so fps_limit never reports a value the setter
         # would reject.
         self._fps = 0 if fps == 0 else validate_fps_limit(fps) or 0
-        self._is_in_debug_mode = False
+        self._is_in_debug_mode = False  # F1: the info panels
         # The logical canvas size: starts as the constructor `size` and is
         # kept equal to the canvas by _on_canvas_resized() (the canvas is
         # dynamic, rebuilt to match whatever window size is actually chosen).
@@ -552,6 +561,7 @@ class Application:
         """One iteration of the main loop, shared by `run()` and `run_async()`."""
         self._wait_for_next_frame()
         self.frame_stats.tick()
+        self.frame_stats.begin_work()
         if self._private_window_notice_due:
             self._private_window_notice_due = False
             self._show_private_window_notice()
@@ -559,17 +569,66 @@ class Application:
         self._handle_events()
         self.update()
         self.draw()
-        if self._is_in_debug_mode:
-            self.draw_debug()
-            Debug.draw_frame_stats(self.window, self.frame_stats)
+        if self._show_debug_borders or self._is_in_debug_mode:
+            self._draw_debug_overlays()
         self.draw_mouse()
         self._poll_web_fullscreen()
         self.notice_slot.draw(self.window)  # last: on top of everything
         self._present()
+        self.frame_stats.end_work()
         if not self._running_announced:
             self._running_announced = True
             if web.is_web():
                 web.announce_running()  # the browser smoke test waits for this
+
+    def _draw_debug_overlays(self) -> None:
+        """F2's borders, then F1's panels (on top of them)."""
+        panel_manager = getattr(self, "panel_manager", None)
+        objects: list[DebugObject] = []
+        panel = "-"
+        # Games keep their PanelManager in `self.panel_manager`; one without it
+        # just gets no panel line and no UI outlines.
+        if isinstance(panel_manager, PanelManager):
+            objects = Debug.collect_objects(panel_manager.current_objects())
+            panel = panel_manager.current_panel
+        hovered = Debug.object_at(objects, self.mouse.position) if self.mouse else None
+        if self._show_debug_borders:
+            Debug.draw_borders(self.window, objects, hovered)
+            self.draw_debug_borders()
+        if self._is_in_debug_mode:
+            self.draw_debug()
+            if self._debug_panel is None:
+                self._debug_panel = DebugPanel()
+            self._debug_panel.draw(
+                self.window, self.frame_stats, self._debug_panel_lines(panel, hovered)
+            )
+
+    def _debug_panel_lines(self, panel: str, hovered: DebugObject | None) -> list[str]:
+        """The F1 panel below the timing lines: frame cap, window, panel, the
+        object under the mouse, versions, then the game's `debug_lines()`."""
+        if web.is_web():
+            limit = "browser"  # the browser paces the frames
+        else:
+            limit = str(self._fps) if self._fps else "none"
+        refresh = self.refresh_rate()
+        window_width, window_height = self.display_surface.get_size()
+        canvas_width, canvas_height = self.window.get_size()
+        if self._debug_versions is None:
+            try:
+                game = game_version()
+            except RuntimeError as error:
+                logger.warning("No game version for the debug panel: %s", error)
+                game = "unknown"
+            self._debug_versions = f"{game}, pygamine {pygamine_version()}"
+        return [
+            f"FPS limit: {limit}, screen: {f'{refresh} Hz' if refresh else '?'}",
+            f"Window: {self.window_mode} {window_width}x{window_height}",
+            f"Canvas: {canvas_width}x{canvas_height}",
+            f"Panel: {panel}",
+            f"Under mouse: {hovered.name if hovered else '-'}",
+            f"Version: {self._debug_versions}",
+            *self.debug_lines(),
+        ]
 
     def _wait_for_next_frame(self) -> None:
         if web.is_web():
@@ -608,6 +667,8 @@ class Application:
                 self.on_exit_request()
             elif event.key == pygame.K_F1:
                 self._is_in_debug_mode = not self._is_in_debug_mode
+            elif event.key == pygame.K_F2:
+                self._show_debug_borders = not self._show_debug_borders
             elif event.key == pygame.K_F11:
                 self._handle_f11()
         elif event.type == pygame.QUIT:
@@ -649,8 +710,23 @@ class Application:
             self.mouse.draw(self.window)
 
     def draw_debug(self) -> None:
-        """Override this method in subclasses to draw debug information. This method is called once per frame when debug mode is enabled. The engine draws the frame statistics (FPS, average and worst frame time) itself, top-right, after this method."""
+        """Override this method in subclasses to draw debug information. This method is called once per frame when debug mode (F1) is enabled. The engine draws its own panel (timing, window, panel and version info) itself, top-right, after this method."""
 
+        pass
+
+    def debug_lines(self) -> list[str]:  # noqa: PLR6301 (hook, see doc)
+        """Override this method to add lines to the engine's F1 panel, e.g.
+        object counts. Called once per frame while the panel is on; keep it
+        cheap. The panel is only redrawn when its text changes."""
+        return []
+
+    def draw_debug_borders(self) -> None:
+        """Override this method to outline the game's own world sprites, which
+        the engine can't find because games draw them through a camera. Called
+        once per frame while the borders (F2) are on, after the engine has
+        outlined the current panel's UI objects and before the F1 panel, with
+        `Debug.draw_rect()`, `draw_circle()` and `draw_label()`. Draw on
+        `self.window`; world coordinates need the camera's offset applied."""
         pass
 
     # endregion

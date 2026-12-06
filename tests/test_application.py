@@ -20,7 +20,10 @@ import pytest
 from pygamine.app.application import WINDOW_MARGIN, Application, fit_rect
 from conftest import FakeWindow
 from pygamine import web
+from pygamine.app.debug import Debug
 from pygamine.app.mouse import Mouse
+from pygamine.ecs.game_object import GameObject
+from pygamine.panels.panel_manager import PanelManager
 
 
 class _TrackedApp(Application):
@@ -699,6 +702,181 @@ def test_frame_draws_the_mouse_on_top_of_the_debug_panels():
     app._frame()
 
     assert order == ["debug", "mouse"]
+
+
+class _PanelApp(_TrackedApp):
+    """A game like Chokepoint: a PanelManager in `self.panel_manager`."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.panel_manager = PanelManager(starting_tab="menu")
+        self.button = GameObject("play")
+        self.button.rect.topleft = (100, 100)
+        self.button.rect.size = (80, 30)
+        self.panel_manager.add_object("menu", "play", self.button)
+        self.border_calls = 0
+
+    def draw_debug_borders(self):
+        self.border_calls += 1
+        Debug.draw_rect(self.window, (10, 200, 20, 20), (255, 0, 0))
+
+    def debug_lines(self):
+        return ["Enemies: 7"]
+
+
+def _press(app, key):
+    app._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=key))
+
+
+def test_f2_toggles_the_borders_separately_from_f1():
+    app = _TrackedApp()
+    assert app._show_debug_borders is False
+
+    _press(app, pygame.K_F2)
+    assert app._show_debug_borders is True
+    assert app._is_in_debug_mode is False
+
+    _press(app, pygame.K_F1)
+    assert app._is_in_debug_mode is True
+    _press(app, pygame.K_F2)
+    assert app._show_debug_borders is False
+    assert app._is_in_debug_mode is True
+
+
+def test_the_borders_outline_the_current_panels_objects_and_run_the_game_hook():
+    app = _PanelApp()
+    app.window.fill((0, 0, 0))
+    _press(app, pygame.K_F2)
+
+    app._frame()
+
+    assert app.window.get_at((100, 100)) == Debug.GIZMO_COLOR
+    assert app.window.get_at((10, 200)) == (255, 0, 0)  # the game's own outline
+    assert app.border_calls == 1
+    assert app.draw_debug_calls == 0  # F1 is off: its hook does not run
+
+
+def test_the_object_under_the_mouse_is_highlighted():
+    app = _PanelApp()
+    app.mouse.update = lambda: None  # type: ignore[method-assign]  # keep the position
+    app.mouse.position = (120, 110)
+    _press(app, pygame.K_F2)
+
+    app._frame()
+
+    assert app.window.get_at((100, 100)) == Debug.HOVER_COLOR
+
+
+def test_nothing_is_drawn_or_built_while_both_keys_are_off(monkeypatch):
+    app = _PanelApp()
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the debug overlays must not run")
+
+    monkeypatch.setattr(Debug, "collect_objects", fail)
+    monkeypatch.setattr(Debug, "draw_borders", fail)
+    app.draw_debug_borders = fail  # type: ignore[method-assign]
+    app.debug_lines = fail  # type: ignore[method-assign]
+    app._frame()
+
+    assert app._debug_panel is None
+
+
+def test_f1_alone_draws_no_borders():
+    app = _PanelApp()
+    app.window.fill((0, 0, 0))
+    _press(app, pygame.K_F1)
+
+    app._frame()
+
+    assert app.window.get_at((100, 100)) == (0, 0, 0, 255)
+    assert app.border_calls == 0
+    assert app.draw_debug_calls == 1
+
+
+def test_borders_are_drawn_under_the_panel_and_the_mouse():
+    order = []
+    app = _TrackedApp()
+    _press(app, pygame.K_F1)
+    _press(app, pygame.K_F2)
+    app.draw = lambda: order.append("game")  # type: ignore[method-assign]
+    app.draw_debug_borders = lambda: order.append("borders")  # type: ignore[method-assign]
+    app.draw_debug = lambda: order.append("debug")  # type: ignore[method-assign]
+    app.draw_mouse = lambda: order.append("mouse")  # type: ignore[method-assign]
+
+    app._frame()
+
+    assert order == ["game", "borders", "debug", "mouse"]
+
+
+def test_the_panel_lists_window_panel_mouse_object_versions_and_game_lines():
+    app = _PanelApp()
+    app.mouse.position = (120, 110)
+    _press(app, pygame.K_F1)
+
+    app._frame()
+
+    lines = app._debug_panel_lines(
+        "menu",
+        Debug.object_at(
+            Debug.collect_objects(app.panel_manager.current_objects()), (120, 110)
+        ),
+    )
+    assert lines[0].startswith("FPS limit: none, screen: ")
+    assert lines[1].startswith("Window: fullscreen ")
+    assert lines[2] == f"Canvas: {app.window.get_width()}x{app.window.get_height()}"
+    assert lines[3:5] == ["Panel: menu", "Under mouse: play"]
+    assert lines[5].startswith("Version: ") and "pygamine " in lines[5]
+    assert lines[6:] == ["Enemies: 7"]
+
+
+def test_the_panel_shows_the_fps_limit():
+    app = _TrackedApp()
+    app.set_fps_limit(144)
+
+    assert app._debug_panel_lines("-", None)[0].startswith("FPS limit: 144, ")
+
+
+def test_the_panel_says_the_browser_paces_the_frames_on_the_web(monkeypatch):
+    app = _TrackedApp()
+    monkeypatch.setattr(web, "is_web", lambda: True)
+    monkeypatch.setattr(web, "is_fullscreen", lambda: False)
+
+    assert app._debug_panel_lines("-", None)[0] == "FPS limit: browser, screen: ?"
+
+
+def test_a_game_without_a_panel_manager_gets_the_panel_and_no_outlines():
+    app = _TrackedApp()
+    _press(app, pygame.K_F1)
+    _press(app, pygame.K_F2)
+
+    app._frame()
+
+    assert app._debug_panel_lines("-", None)[3] == "Panel: -"
+    assert app._debug_panel is not None
+
+
+def test_the_version_line_survives_a_missing_pyproject(monkeypatch):
+    app = _TrackedApp()
+
+    def missing():
+        raise RuntimeError("no pyproject")
+
+    monkeypatch.setattr("pygamine.app.application.game_version", missing)
+
+    assert "unknown, pygamine " in app._debug_panel_lines("-", None)[5]
+
+
+def test_frame_records_the_work_time_without_the_wait_for_the_cap():
+    app = _TrackedApp()
+    app.set_fps_limit(50)  # 20 ms per frame, the work is far less
+    for _ in range(4):
+        app._frame()
+
+    assert app.frame_stats.average_ms is not None
+    assert app.frame_stats.work_average_ms is not None
+    assert app.frame_stats.average_ms >= 15
+    assert app.frame_stats.work_average_ms < app.frame_stats.average_ms / 2
 
 
 def test_f11_calls_set_borderless_fullscreen_when_currently_fullscreen():

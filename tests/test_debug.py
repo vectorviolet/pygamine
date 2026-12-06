@@ -7,7 +7,7 @@ from __future__ import annotations
 import pygame
 import pytest
 
-from pygamine.app.debug import Debug, FrameStats
+from pygamine.app.debug import Debug, DebugPanel, FrameStats
 
 
 @pytest.fixture
@@ -279,18 +279,73 @@ def test_get_font_system_fonts_are_cached_and_kept_apart(monkeypatch):
     assert Debug.get_font(None, 20) is not first
 
 
-# ── draw_frame_stats ─────────────────────────────────────────────────────
+# ── work time ────────────────────────────────────────────────────────────
 
 
-def test_draw_frame_stats_draws_a_panel_at_the_top_right():
+def test_work_stats_are_none_before_any_work_was_recorded():
+    stats, _ = _stats()
+
+    assert stats.work_average_ms is None
+    assert stats.work_worst_ms is None
+    assert stats.work_lines() == ["Work avg: - ms", "Work worst: - ms"]
+
+
+def test_work_time_leaves_out_the_wait_for_the_cap():
+    """The frame is 6 ms (the cap), the work in it 2 ms: only the work shows."""
     stats, clock = _stats()
+    stats.tick()
+    for work in (0.002, 0.002, 0.004):
+        stats.begin_work()
+        clock.now += work
+        stats.end_work()
+        clock.now += 0.006 - work  # the pacer's wait
+        stats.tick()
+
+    assert stats.average_ms == pytest.approx(6)
+    assert stats.work_average_ms == pytest.approx(8 / 3)
+    assert stats.work_worst_ms == pytest.approx(4)
+    assert stats.work_lines() == ["Work avg: 2.67 ms", "Work worst: 4.00 ms"]
+
+
+def test_work_time_forgets_frames_older_than_the_window():
+    stats, clock = _stats(window=1.0)
+    stats.begin_work()
+    clock.now += 0.2
+    stats.end_work()
+    for _ in range(60):
+        clock.now += 0.020
+        stats.begin_work()
+        clock.now += 0.001
+        stats.end_work()
+
+    assert stats.work_worst_ms == pytest.approx(1)
+
+
+def test_end_work_without_begin_work_is_a_bug():
+    stats, _ = _stats()
+
+    with pytest.raises(AssertionError):
+        stats.end_work()
+
+
+# ── DebugPanel ───────────────────────────────────────────────────────────
+
+
+def _panel() -> tuple[DebugPanel, FrameStats, _FakeClock]:
+    clock = _FakeClock()
+    stats = FrameStats(clock=clock)
     stats.tick()
     clock.now += 0.016
     stats.tick()
+    return DebugPanel(clock=clock), stats, clock
+
+
+def test_panel_draws_at_the_top_right():
+    panel, stats, _ = _panel()
     surface = pygame.Surface((400, 300))
     surface.fill((0, 0, 0))
 
-    Debug.draw_frame_stats(surface, stats)
+    panel.draw(surface, stats, ["Extra: 1"])
 
     # Border: its top-right corner pixel sits MARGIN from the right edge.
     assert surface.get_at((400 - Debug.MARGIN - 1, Debug.MARGIN)) == pygame.Color(
@@ -300,11 +355,146 @@ def test_draw_frame_stats_draws_a_panel_at_the_top_right():
     assert surface.get_at((Debug.MARGIN, Debug.MARGIN)) == (0, 0, 0, 255)
 
 
-def test_draw_frame_stats_works_with_no_frames_recorded_yet():
-    stats, _ = _stats()
+def test_panel_works_with_no_frames_recorded_yet():
+    clock = _FakeClock()
+    panel = DebugPanel(clock=clock)
+
+    panel.draw(pygame.Surface((400, 300)), FrameStats(clock=clock), [])
+
+
+def test_panel_keeps_its_surface_while_the_text_is_the_same():
+    panel, stats, _ = _panel()
     surface = pygame.Surface((400, 300))
 
-    Debug.draw_frame_stats(surface, stats)  # must not raise
+    panel.draw(surface, stats, ["A"])
+    first = panel._surface
+    panel.draw(surface, stats, ["A"])
+    assert panel._surface is first
+
+    panel.draw(surface, stats, ["B"])
+    assert panel._surface is not first
+
+
+def test_panel_refreshes_the_timing_numbers_a_few_times_a_second():
+    panel, stats, clock = _panel()
+    surface = pygame.Surface((400, 300))
+    panel.draw(surface, stats, [])
+    shown = list(panel._timing)
+
+    clock.now += 0.1
+    stats.tick()  # the numbers change ...
+    panel.draw(surface, stats, [])
+    assert panel._timing == shown  # ... the panel waits
+
+    clock.now += DebugPanel.REFRESH_SECONDS
+    stats.tick()
+    panel.draw(surface, stats, [])
+    assert panel._timing != shown
+
+
+def test_panel_shows_the_timing_and_the_given_lines():
+    panel, stats, _ = _panel()
+    panel.draw(pygame.Surface((400, 300)), stats, ["Extra: 1"])
+
+    assert panel._key == (
+        "FPS: 62",
+        "Frame avg: 16.00 ms",
+        "Frame worst: 16.00 ms",
+        "Work avg: - ms",
+        "Work worst: - ms",
+        "Extra: 1",
+    )
+
+
+# ── borders ──────────────────────────────────────────────────────────────
+
+GRAY = (100, 100, 100, 255)  # the label background darkens it
+
+
+class _Thing:
+    def __init__(self, rect, active=True, children=(), name="game_object"):
+        self.rect = pygame.Rect(rect)
+        self.active = active
+        self.children = tuple(children)
+        self.name = name
+
+
+def test_collect_objects_keeps_active_objects_with_a_size_in_draw_order():
+    child = _Thing((12, 12, 4, 4), name="icon")
+    unnamed = _Thing((30, 30, 4, 4))
+    things = [
+        ("a", _Thing((10, 10, 50, 20), children=[child, unnamed])),
+        ("hidden", _Thing((0, 0, 9, 9), active=False)),
+        ("empty", _Thing((0, 0, 0, 9))),
+        ("no_rect", object()),
+    ]
+
+    found = Debug.collect_objects(things)
+
+    assert [o.name for o in found] == ["a", "a/icon", "a/_Thing"]
+    assert found[0].rect == pygame.Rect(10, 10, 50, 20)
+
+
+def test_object_at_returns_the_topmost_object_under_the_point():
+    objects = Debug.collect_objects(
+        [("back", _Thing((0, 0, 100, 100))), ("front", _Thing((10, 10, 20, 20)))]
+    )
+
+    top = Debug.object_at(objects, (15, 15))
+    back = Debug.object_at(objects, (50, 50))
+    nothing = Debug.object_at(objects, (150, 50))
+    assert top is not None and top.name == "front"
+    assert back is not None and back.name == "back"
+    assert nothing is None
+
+
+def test_draw_borders_outlines_objects_and_highlights_the_hovered_one():
+    surface = pygame.Surface((200, 200))
+    surface.fill(GRAY)
+    objects = Debug.collect_objects(
+        [("a", _Thing((20, 100, 40, 30))), ("b", _Thing((100, 100, 40, 30)))]
+    )
+
+    Debug.draw_borders(surface, objects, objects[1])
+
+    assert surface.get_at((20, 100)) == Debug.GIZMO_COLOR
+    assert surface.get_at((100, 100)) == Debug.HOVER_COLOR
+    # The label sits above the hovered rect: something is drawn there.
+    assert surface.get_at((102, 90)) != GRAY
+
+
+def test_draw_rect_and_circle_helpers_draw_outlines_and_labels():
+    surface = pygame.Surface((200, 200))
+    surface.fill(GRAY)
+
+    Debug.draw_rect(surface, (50, 100, 40, 30), (255, 0, 0), label="tower")
+    Debug.draw_circle(surface, (150, 100), 20, (0, 0, 255), label="range")
+    Debug.draw_label(surface, "hello", (5, 5))
+
+    assert surface.get_at((50, 100)) == (255, 0, 0)
+    assert surface.get_at((130, 100)) == (0, 0, 255)  # circle's left point
+    assert surface.get_at((52, 90)) != GRAY  # label above the rect
+    assert surface.get_at((7, 8)) != GRAY  # label at the position
+
+
+def test_a_label_without_room_above_goes_below_and_stays_on_the_surface():
+    surface = pygame.Surface((100, 100))
+    surface.fill(GRAY)
+
+    Debug.draw_rect(surface, (0, 0, 30, 10), label="top-left")
+
+    assert surface.get_at((2, 12)) != GRAY  # just below the rect
+    Debug.draw_label(surface, "far away", (5000, 5000))  # clamped, no error
+
+
+def test_labels_are_rendered_once_and_the_cache_is_bounded():
+    Debug.clear_font_cache()
+    first = Debug._label_surface("x", "white")
+
+    assert Debug._label_surface("x", "white") is first
+    for number in range(Debug.LABEL_CACHE_SIZE + 5):
+        Debug._label_surface(str(number), "white")
+    assert len(Debug._labels) <= Debug.LABEL_CACHE_SIZE
 
 
 def test_draw_still_takes_the_games_own_info_list(font):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import KeysView
+from typing import Any
 
 import pygame
 from pygamine.ecs.game_object_dict import GameObjectDict
@@ -36,6 +37,12 @@ class PanelManager:
 
     def keys(self) -> KeysView[str]:
         return self._panels.keys()
+
+    def current_objects(self) -> list[tuple[str, Any]]:
+        """The (name, object) pairs of the current panel in draw order, empty
+        when the panel does not exist. The debug borders (F2) read it."""
+        panel = self._panels.get(self.current_panel)
+        return list(panel.items()) if panel is not None else []
 
     def handle_event(self, event: pygame.event.Event, mouse_position) -> None:
         if self.current_panel not in self._panels:
