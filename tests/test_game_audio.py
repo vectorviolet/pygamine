@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 import struct
+import sys
 import time
 import wave
 
@@ -207,16 +208,43 @@ def test_play_music_replaces_the_music_already_playing(
     ]
 
 
+@pytest.mark.parametrize(("loops", "passed"), [(-1, -1), (0, 0), (1, 2), (2, 3)])
+def test_play_music_passes_desktop_pygame_total_plays(
+    long_sound_path, monkeypatch, loops, passed
+):
+    monkeypatch.setattr(sys, "platform", "linux")
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_music(long_sound_path, loops=loops)
+    assert ("play", passed) in fake.calls
+
+
+@pytest.mark.parametrize("loops", [-1, 0, 1, 2])
+def test_play_music_passes_extra_repeats_unchanged_in_the_browser(
+    long_sound_path, monkeypatch, loops
+):
+    """pygbag's own mixer.music player counts extra repeats (loops=1 plays
+    twice), so no +1 there."""
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_music(long_sound_path, loops=loops)
+    assert ("play", loops) in fake.calls
+
+
 @pytest.mark.parametrize(("loops", "plays"), [(0, 1), (1, 2)])
 def test_play_music_loops_counts_extra_repeats(tmp_path, loops, plays):
-    """Like the old Channel.play: loops=1 plays twice, not once."""
+    """Like the old Channel.play: loops=1 plays twice, not once. A busy machine
+    can only make playback take longer, so only a lower bound is asserted (the
+    exact value passed on is checked with a fake mixer above)."""
     clip = _write_wav(tmp_path / "clip.wav", 0.3)
     GameAudio().play_music(clip, loops=loops)
     start = time.monotonic()
-    while mixer.music.get_busy() and time.monotonic() - start < 3:
+    while mixer.music.get_busy() and time.monotonic() - start < 10:
         time.sleep(0.01)
     elapsed = time.monotonic() - start
-    assert elapsed == pytest.approx(0.3 * plays, abs=0.12)
+    assert mixer.music.get_busy() is False
+    assert elapsed >= 0.3 * plays - 0.1  # one more play is a full 0.3 s apart
 
 
 def test_play_music_accepts_a_path_object(long_sound_path):
@@ -238,6 +266,22 @@ def test_a_failed_play_music_leaves_the_music_and_its_state_as_they_were(
     assert audio.is_music_paused is True
     audio.resume_music()
     assert mixer.music.get_busy() is True
+
+
+def test_play_music_with_a_missing_file_raises_in_the_browser_too(
+    long_sound_path, tmp_path, monkeypatch
+):
+    """pygbag's load() does not raise for a missing file (it stops the current
+    track and tries a URL), so play_music checks the file itself."""
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    audio = GameAudio(music_path=long_sound_path)
+    audio.pause_music()
+    fake = FakeMusic()  # its load() accepts anything
+    with _fake_music(fake):
+        with pytest.raises(FileNotFoundError):
+            audio.play_music(tmp_path / "missing.ogg")
+    assert not any(call[0] == "load" for call in fake.calls)
+    assert audio.is_music_paused is True
 
 
 def test_pause_resume_and_stop_drive_mixer_music(long_sound_path):
