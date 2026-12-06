@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 import struct
+import sys
 import time
 import wave
 
@@ -205,6 +206,30 @@ def test_play_music_replaces_the_music_already_playing(
         ("set_volume", 1.0),
         ("play", 3),  # mixer.music counts total plays, not repeats
     ]
+
+
+@pytest.mark.parametrize(("loops", "passed"), [(-1, -1), (0, 0), (1, 2), (2, 3)])
+def test_play_music_passes_desktop_pygame_total_plays(
+    long_sound_path, monkeypatch, loops, passed
+):
+    monkeypatch.setattr(sys, "platform", "linux")
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_music(long_sound_path, loops=loops)
+    assert ("play", passed) in fake.calls
+
+
+@pytest.mark.parametrize("loops", [-1, 0, 1, 2])
+def test_play_music_passes_extra_repeats_unchanged_in_the_browser(
+    long_sound_path, monkeypatch, loops
+):
+    """pygbag's own mixer.music player counts extra repeats (loops=1 plays
+    twice), so no +1 there."""
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_music(long_sound_path, loops=loops)
+    assert ("play", loops) in fake.calls
 
 
 @pytest.mark.parametrize(("loops", "plays"), [(0, 1), (1, 2)])

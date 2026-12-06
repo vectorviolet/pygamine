@@ -36,6 +36,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Fixed
 
+- `GameAudio.play_music(path, loops=n)` played one time too many in the browser: pygbag's own `mixer.music` player counts extra repeats, so `loops` is now passed on unchanged there and only translated to total plays on desktop pygame. `loops=0` and `-1` were not affected (#100).
 - `python -m pygamine.devtools.devlog_index gen` writes the marker a game without `scripts/gen_devlog_index.py` already has: with no generator given (command line or `DevlogIndexConfig`), the name defaults to the script if it exists under the root and to that module command if not, so the short command works and `DevlogIndexChecks` needs no generator string. A root that keeps the script is unchanged; `--generator` and `generator=` still win (#88).
 - The web stage leaves `pygamine/devtools/` out (build and test tools, `*_testing.py` modules that import pytest, the loader template, the word list): the game never loads it and it counted toward itch.io's file limit (#88).
 - The engine imports and runs without PyYAML again: `pygamine.util.localization` imported `yaml` at the top, so every `Application` (through the shared notice) needed it, which broke web builds that ship without it. It now imports `yaml` inside `Localization.load()`, the only place that reads YAML (#72, [PR 73](https://github.com/vectorviolet/pygamine/pull/73)).
