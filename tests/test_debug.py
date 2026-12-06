@@ -7,7 +7,7 @@ from __future__ import annotations
 import pygame
 import pytest
 
-from pygamine.app.debug import Debug
+from pygamine.app.debug import Debug, FrameStats
 
 
 @pytest.fixture
@@ -143,4 +143,176 @@ def test_draw_renders_background_border_and_text_without_raising(font):
     Debug.draw(surface, font, [("Player", {"hp": 10})])
 
     # border should be visible somewhere near the top-left corner
+    assert surface.get_at((8, 8)) == pygame.Color("white")
+
+
+# ── FrameStats ───────────────────────────────────────────────────────────
+
+
+class _FakeClock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _stats(window: float = 1.0) -> tuple[FrameStats, _FakeClock]:
+    clock = _FakeClock()
+    return FrameStats(window_seconds=window, clock=clock), clock
+
+
+def test_frame_stats_are_none_before_a_frame_time_exists():
+    stats, _ = _stats()
+    stats.tick()  # only starts the clock
+
+    assert stats.frame_count == 0
+    assert stats.fps is None
+    assert stats.average_ms is None
+    assert stats.worst_ms is None
+    assert stats.lines() == ["FPS: -", "Frame avg: - ms", "Frame worst: - ms"]
+
+
+def test_frame_stats_report_fps_average_and_worst():
+    stats, clock = _stats()
+    stats.tick()
+    for step in (0.010, 0.010, 0.030):  # 10, 10 and 30 ms frames
+        clock.now += step
+        stats.tick()
+
+    assert stats.frame_count == 3
+    assert stats.average_ms == pytest.approx(50 / 3)
+    assert stats.worst_ms == pytest.approx(30)
+    assert stats.fps == pytest.approx(60)
+    assert stats.lines() == ["FPS: 60", "Frame avg: 16.67 ms", "Frame worst: 30.00 ms"]
+
+
+def test_frame_stats_forget_frames_older_than_the_window():
+    stats, clock = _stats(window=1.0)
+    stats.tick()
+    clock.now += 0.5  # one slow 500 ms frame
+    stats.tick()
+    for _ in range(60):  # then 60 frames of 20 ms = 1.2 s
+        clock.now += 0.020
+        stats.tick()
+
+    assert stats.worst_ms == pytest.approx(20)  # the slow one is gone
+    assert stats.average_ms == pytest.approx(20)
+    assert 50 <= stats.frame_count <= 51  # 1.0 s / 20 ms, boundary frame either way
+
+
+def test_frame_stats_worst_frame_stays_until_it_leaves_the_window():
+    stats, clock = _stats(window=1.0)
+    stats.tick()
+    clock.now += 0.2
+    stats.tick()
+    for _ in range(10):
+        clock.now += 0.050
+        stats.tick()
+
+    assert stats.worst_ms == pytest.approx(200)
+
+
+def test_frame_stats_reject_a_non_positive_window():
+    with pytest.raises(AssertionError):
+        FrameStats(window_seconds=0)
+
+
+# ── fonts ────────────────────────────────────────────────────────────────
+
+
+def test_get_font_creates_a_font_once_per_key():
+    Debug.clear_font_cache()
+
+    assert Debug.get_font() is Debug.get_font()
+    assert Debug.get_font(size=12) is not Debug.get_font(size=14)
+
+
+def test_get_font_does_not_rebuild_a_font_each_call(monkeypatch):
+    Debug.clear_font_cache()
+    created = []
+    real_font = pygame.font.Font
+
+    def counting_font(*args):
+        created.append(args)
+        return real_font(*args)
+
+    monkeypatch.setattr(pygame.font, "Font", counting_font)
+
+    for _ in range(5):
+        Debug.get_font()
+
+    assert len(created) == 1
+
+
+def test_get_font_recreates_a_font_killed_by_font_quit():
+    Debug.clear_font_cache()
+    old = Debug.get_font()
+    pygame.font.quit()
+    try:
+        pygame.font.init()
+        new = Debug.get_font()
+        assert new is not old
+        assert new.get_height() > 0
+        assert Debug.get_font() is new
+    finally:
+        if not pygame.font.get_init():
+            pygame.font.init()
+        Debug.clear_font_cache()
+
+
+def test_get_font_system_fonts_are_cached_and_kept_apart(monkeypatch):
+    Debug.clear_font_cache()
+    calls = []
+
+    def fake_sysfont(name, size):
+        calls.append((name, size))
+        return pygame.font.Font(None, size)
+
+    monkeypatch.setattr(pygame.font, "SysFont", fake_sysfont)
+
+    first = Debug.get_font("Consolas", 20, system=True)
+    second = Debug.get_font("Consolas", 20, system=True)
+
+    assert first is second
+    assert calls == [("Consolas", 20)]
+    assert Debug.get_font(None, 20) is not first
+
+
+# ── draw_frame_stats ─────────────────────────────────────────────────────
+
+
+def test_draw_frame_stats_draws_a_panel_at_the_top_right():
+    stats, clock = _stats()
+    stats.tick()
+    clock.now += 0.016
+    stats.tick()
+    surface = pygame.Surface((400, 300))
+    surface.fill((0, 0, 0))
+
+    Debug.draw_frame_stats(surface, stats)
+
+    # Border: its top-right corner pixel sits MARGIN from the right edge.
+    assert surface.get_at((400 - Debug.MARGIN - 1, Debug.MARGIN)) == pygame.Color(
+        "white"
+    )
+    # Nothing is drawn on the left half (the game's own panel lives there).
+    assert surface.get_at((Debug.MARGIN, Debug.MARGIN)) == (0, 0, 0, 255)
+
+
+def test_draw_frame_stats_works_with_no_frames_recorded_yet():
+    stats, _ = _stats()
+    surface = pygame.Surface((400, 300))
+
+    Debug.draw_frame_stats(surface, stats)  # must not raise
+
+
+def test_draw_still_takes_the_games_own_info_list(font):
+    """Backward compatible: a game's draw_debug() keeps calling
+    Debug.draw(surface, font, info) with no frame stats argument."""
+    surface = pygame.Surface((300, 300))
+    surface.fill((0, 0, 0))
+
+    Debug.draw(surface, font, [("Game", {"enemies": 3})])
+
     assert surface.get_at((8, 8)) == pygame.Color("white")

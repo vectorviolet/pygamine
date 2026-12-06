@@ -70,7 +70,7 @@ matching dependency entry.
 | `app.mouse` | `Mouse` | Cursor position; named hardware cursor states (`set_cursors`/`set_cursor_state`, scaled with the window, software fallback) or a software custom-cursor `GameObject` |
 | `app.camera` | `Camera` | Edge-scroll camera with world↔screen transforms |
 | `app.splash_screen` | splash helper | Pre-loop splash render |
-| `app.debug` | debug helpers | Wireframes and live state overlay |
+| `app.debug` | `Debug`, `FrameStats` | Live state overlay (F1): `Application` adds FPS and average/worst frame time over the last second; `Debug.get_font()` caches the font. Steam/NVIDIA overlay FPS counters show N/A for pygame-ce desktop games (frames go through SDL's window surface, not a graphics swap chain), so this panel is the in-game FPS readout |
 
 ### Assets
 | Module | Exports |
