@@ -347,8 +347,8 @@ class ImageSequenceMedia:
         self._current_surface = None
 
     def _stop_audio(self) -> None:
-        # Stop, not pause: a paused channel stays occupied, and nothing
-        # would ever resume this clip's audio.
+        # Stop, not pause: a paused clip stays loaded as the current music,
+        # and nothing would ever resume it.
         if self._audio_manager and self._audio_path:
             self._audio_manager.stop_music()
 
