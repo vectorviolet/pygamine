@@ -1,6 +1,6 @@
 # 0013. Runtime frame cap, refresh rate and VSync
 
-Status: proposed. Issue: #25 (consumer: chokepoint#118).
+Status: accepted (owner, 2026-12-06: plain cap, no VSync for now). Issue: #25 (consumer: chokepoint#118).
 
 ## Context
 
@@ -68,9 +68,9 @@ them), flashes the window, and breaks the "failed attempt leaves the old display
 rule unless the old mode is rebuilt by hand. Mouse coordinates, render scale and letterboxing
 are not the problem (the surface is the same kind), the window lifecycle is.
 
-**Owner decision needed.** Until then `set_vsync()` returns False in every mode and changes
-nothing, and a game uses a plain cap at `refresh_rate()` (the hybrid pacer is steady at that
-cap but can tear). Options: (a) recreate the video system on mode changes while VSync is
+**Decided by the owner (2026-12-06): (c), the plain cap, for now.** `set_vsync()` returns False
+in every mode and changes nothing, and a game uses a plain cap at `refresh_rate()` (the hybrid
+pacer is steady at that cap but can tear; #104 tracks real VSync in case it does). The options were: (a) recreate the video system on mode changes while VSync is
 wanted; (b) SCALED, which changes how the whole game is drawn and did not lock here either;
 (c) keep the plain cap.
 
