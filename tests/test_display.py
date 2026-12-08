@@ -104,6 +104,19 @@ def test_cycle_window_mode_wraps_in_window_modes_order():
     assert display.window_mode == "windowed"
 
 
+@pytest.mark.parametrize("before", [[], ["borderless"], ["windowed", "borderless"]])
+def test_windowed_after_fullscreen_is_centered(before):
+    """SDL restores the position from before fullscreen, borderless's (0, 0)."""
+    display, _ = _make()
+    for mode in ["fullscreen", *before, "fullscreen"]:
+        display.set_window_mode(mode)
+    display.set_windowed()
+    screen = pygame.Rect((0, 0), pygame.display.get_desktop_sizes()[0])
+    expected = display.display_surface.get_rect(center=screen.center).topleft
+    assert min(expected) > 0
+    assert pygame.display.get_window_position() == expected
+
+
 def test_custom_window_modes_and_setters_are_used():
     calls: list[str] = []
     display, _ = _make(
