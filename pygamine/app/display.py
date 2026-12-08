@@ -181,9 +181,21 @@ class Display:
         # at (0,0)), and this is the one call site that can run many times in
         # a session (window mode/resolution pickers, F11), not just at startup.
         center_window()
-        self._apply_display(
-            pygame.display.set_mode(self.windowed_physical_size()), "windowed"
-        )
+        # Leaving fullscreen, SDL puts the window back where it was before
+        # fullscreen and ignores that request. After borderless that is the
+        # screen's corner, with the title bar above the edge, so center it here,
+        # in the area the fullscreen window covered (its own monitor).
+        monitor: pygame.Rect | None = None
+        if self.is_fullscreen:
+            monitor = pygame.Rect(
+                pygame.display.get_window_position(), pygame.display.get_window_size()
+            )
+        surface = pygame.display.set_mode(self.windowed_physical_size())
+        if monitor is not None:
+            pygame.display.set_window_position(
+                surface.get_rect(center=monitor.center).topleft
+            )
+        self._apply_display(surface, "windowed")
 
     def set_fullscreen(self) -> None:
         self._apply_display(
