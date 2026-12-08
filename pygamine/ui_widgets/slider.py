@@ -14,7 +14,9 @@ class Slider(Anchorable, MouseInteractive, GameObject):
     """A horizontal 0..1 slider: a track/fill bar with a draggable handle.
 
     Drawn procedurally (no image assets) as a rounded track, a fill up to
-    the current value, and a handle centered on the fill edge. Clicking
+    the current value (its right end is square and hidden under the handle),
+    and a handle centered on the fill edge. A handle shorter than the track
+    leaves the square fill end visible above and below it. Clicking
     anywhere on the bar jumps the value to that position; dragging follows
     the mouse. `on_change(value)` fires on every value change -- including
     mid-drag -- so callers get live feedback instead of only on release.
@@ -99,13 +101,19 @@ class Slider(Anchorable, MouseInteractive, GameObject):
             surface, self._track_color, (0, track_y, w, h), border_radius=h // 2
         )
 
-        fill_w = round(w * self._value)
-        if fill_w > 0:
+        # Whole-pixel x of the drawn head first, so the fill can end exactly
+        # at its center and the head covers that straight end.
+        handle_x = round(min(max(w * self._value - handle_w / 2, 0), w - handle_w))
+        if self._value > 0:
+            radius = h // 2
             pygame.draw.rect(
-                surface, self._fill_color, (0, track_y, fill_w, h), border_radius=h // 2
+                surface,
+                self._fill_color,
+                (0, track_y, handle_x + handle_w // 2, h),
+                border_top_left_radius=radius,
+                border_bottom_left_radius=radius,
             )
 
-        handle_x = min(max(fill_w - handle_w / 2, 0), w - handle_w)
         handle_y = (surf_h - handle_h) / 2
         pygame.draw.rect(
             surface,

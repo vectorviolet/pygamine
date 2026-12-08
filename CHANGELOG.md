@@ -15,6 +15,10 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+### Fixed
+
+- `Slider` no longer shows gaps between the fill and the round head, or fill sticking out of the head near 0. The fill now ends straight at the head's center and the head covers that end. A custom `handle_size` shorter than the track leaves the square fill end visible above and below the head. The head's position can differ from before by up to 1 pixel (it is now rounded to a whole pixel first).
+
 ## [1.1.0] — 2026-12-07
 
 Web builds, shared store and devlog tools, an exact frame cap, streamed music and better debug tools.
