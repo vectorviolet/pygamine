@@ -14,7 +14,10 @@ class Slider(Anchorable, MouseInteractive, GameObject):
     """A horizontal 0..1 slider: a track/fill bar with a draggable handle.
 
     Drawn procedurally (no image assets) as a rounded track, a fill up to
-    the current value, and a handle centered on the fill edge. Clicking
+    the current value (the track's shape cut off straight at the handle's
+    center, so the handle covers the cut), and a handle centered on the fill
+    edge. A handle shorter than the track leaves the cut visible above and
+    below it, except at full value, where the fill is the whole bar. Clicking
     anywhere on the bar jumps the value to that position; dragging follows
     the mouse. `on_change(value)` fires on every value change -- including
     mid-drag -- so callers get live feedback instead of only on release.
@@ -99,13 +102,21 @@ class Slider(Anchorable, MouseInteractive, GameObject):
             surface, self._track_color, (0, track_y, w, h), border_radius=h // 2
         )
 
-        fill_w = round(w * self._value)
-        if fill_w > 0:
+        # Whole-pixel x of the drawn head first, so the fill can end exactly
+        # at its center and the head covers that straight end. Rounding the
+        # pointer position before subtracting the half width keeps the head
+        # moving exactly one pixel per pixel (an odd width would land on .5).
+        handle_x = min(max(round(w * self._value) - handle_w // 2, 0), w - handle_w)
+        if self._value > 0:
+            # The track's own shape, clipped at the head's center (not at all
+            # when full, so a short head still sees a full bar).
+            fill_w = w if self._value >= 1 else handle_x + handle_w // 2
+            surface.set_clip((0, 0, fill_w, surf_h))
             pygame.draw.rect(
-                surface, self._fill_color, (0, track_y, fill_w, h), border_radius=h // 2
+                surface, self._fill_color, (0, track_y, w, h), border_radius=h // 2
             )
+            surface.set_clip(None)
 
-        handle_x = min(max(fill_w - handle_w / 2, 0), w - handle_w)
         handle_y = (surf_h - handle_h) / 2
         pygame.draw.rect(
             surface,
