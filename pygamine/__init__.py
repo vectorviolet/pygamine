@@ -68,7 +68,6 @@ if TYPE_CHECKING:
     from pygamine.ecs.components.component import (
         Component as Component,
         Behaviour as Behaviour,
-        MonoBehaviour as MonoBehaviour,
     )
     from pygamine.ecs.components.transform import Transform as Transform
     from pygamine.ecs.components.sprite_renderer2d import (
@@ -200,7 +199,6 @@ _EXPORTS: dict[str, str] = {
     # ECS components
     "Component": "pygamine.ecs.components.component",
     "Behaviour": "pygamine.ecs.components.component",
-    "MonoBehaviour": "pygamine.ecs.components.component",
     "Transform": "pygamine.ecs.components.transform",
     "SpriteRenderer2D": "pygamine.ecs.components.sprite_renderer2d",
     "Rigidbody2D": "pygamine.ecs.components.rigidbody2d",

@@ -103,7 +103,7 @@ matching dependency entry.
 | `ecs.animated_sprite` | `AnimatedSprite`, `AnimatedSpriteFactory` |
 | `ecs.game_audio` | `GameAudio` — music streamed through `pygame.mixer.music`, SFX on a pool of free channels (a full pool drops the new sound by default), with music, SFX and master volume control |
 | `ecs.sound_manager` | `SoundManager` — static per-channel volume/play helpers on top of `pygame.mixer` |
-| `ecs.components.component` | `Component`, `Behaviour`, `MonoBehaviour` |
+| `ecs.components.component` | `Component`, `Behaviour` |
 | `ecs.components.transform` | `Transform` — anchored pos/size relative to parent |
 | `ecs.components.sprite_renderer2d` | `SpriteRenderer2D` |
 | `ecs.components.rigidbody2d` | `Rigidbody2D` |

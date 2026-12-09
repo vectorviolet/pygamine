@@ -1,4 +1,4 @@
-"""Unit tests for Component/Behaviour/MonoBehaviour: the base classes every
+"""Unit tests for Component/Behaviour: the base classes every
 ECS component (Transform, Rigidbody2D, SpriteRenderer2D, Animator, ...)
 builds on.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from pygamine.ecs.components.component import Behaviour, Component, MonoBehaviour
+from pygamine.ecs.components.component import Behaviour, Component
 
 
 def test_component_game_object_defaults_to_none():
@@ -36,16 +36,6 @@ def test_behaviour_defaults_to_enabled():
 
 def test_behaviour_is_a_component():
     assert isinstance(Behaviour(), Component)
-
-
-def test_mono_behaviour_lifecycle_hooks_are_harmless_no_ops():
-    mb = MonoBehaviour()
-    mb.awake()
-    mb.start()
-    mb.update()
-    mb.on_destroy()
-    mb.on_enable()
-    mb.on_disable()  # none of these should raise
 
 
 def test_require_component_raises_when_unattached():

@@ -15,6 +15,20 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+### Removed
+
+Each removal is a breaking change for code that used the name; the games switch in the PR that bumps them.
+
+- `PanelLoaderExt` (#114): `PanelLoader` now has its behavior (`object_templates`, template chains, layout groups); `panels/panel_loader_ext.py` is gone. Migration: use `PanelLoader`.
+- `Application._window_mode` and `Application._is_fullscreen` (#115). Migration: `_window_mode` -> `window_mode`; `_is_fullscreen` -> `display.is_fullscreen` (on the web, `window_mode == "fullscreen"` is the browser's state).
+- **Security:** `PickleCodec` (#116). Unpickling bytes from a peer lets that peer run any code on this machine. Migration: `JSONCodec` or `TypedJSONCodec`.
+- `pygamine/util/utils.py` (#117): `MouseInteractive` and `Anchorable` (with `ANCHORS` and `resolve_size`) moved to `pygamine/ui_widgets/mouse_interactive.py` and `pygamine/ui_widgets/anchorable.py`. `from pygamine import Anchorable, MouseInteractive, resolve_size` still works; only direct `pygamine.util.utils` imports break.
+- `MonoBehaviour` (#118): it had only empty methods. Migration: subclass `Behaviour` (or `Component`) and define the methods you need.
+
+### Changed
+
+- `Anchorable`'s docstring no longer calls the `"CENTER"` position tokens "legacy": they are a supported form (#117).
+
 ### Fixed
 
 - `Slider` no longer shows gaps between the fill and the round head, or fill sticking out of the head near 0. The fill is the track's own shape cut off straight at the head's center, and the head covers the cut (a full slider is filled to the end). A custom `handle_size` shorter than the track leaves the cut visible above and below the head. The head is now placed on a whole pixel and moves exactly one pixel per pointer pixel; it can sit up to half a pixel off the exact value position.
