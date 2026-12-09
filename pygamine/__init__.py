@@ -100,7 +100,6 @@ if TYPE_CHECKING:
     # Panels / UI
     from pygamine.panels.panel_manager import PanelManager as PanelManager
     from pygamine.panels.panel_loader import PanelLoader as PanelLoader
-    from pygamine.panels.panel_loader_ext import PanelLoaderExt as PanelLoaderExt
     from pygamine.panels.panel_factory import (
         make_factory as make_factory,
         make_animated_factory as make_animated_factory,
@@ -223,7 +222,6 @@ _EXPORTS: dict[str, str] = {
     # Panels / UI
     "PanelManager": "pygamine.panels.panel_manager",
     "PanelLoader": "pygamine.panels.panel_loader",
-    "PanelLoaderExt": "pygamine.panels.panel_loader_ext",
     "make_factory": "pygamine.panels.panel_factory",
     "make_animated_factory": "pygamine.panels.panel_factory",
     "make_slider_factory": "pygamine.panels.panel_factory",

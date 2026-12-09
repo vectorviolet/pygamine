@@ -90,8 +90,7 @@ matching dependency entry.
 | Module | Exports |
 |---|---|
 | `panels.panel_manager` | `PanelManager` — named panels with `current_panel` switching |
-| `panels.panel_loader` | `PanelLoader` — YAML → objects via registered factories |
-| `panels.panel_loader_ext` | `PanelLoaderExt` — adds `object_templates` inheritance |
+| `panels.panel_loader` | `PanelLoader` — YAML → objects via registered factories; `object_templates` inheritance and layout groups |
 | `panels.panel_factory` | `make_factory`, `make_text_factory` |
 
 ### ECS
