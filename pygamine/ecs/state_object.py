@@ -19,7 +19,8 @@ from pygamine.assets.image import load_image
 from pygamine.ecs.game_object import GameObject
 from pygamine.ecs.components.sprite_renderer2d import SpriteRenderer2D
 from pygamine.ecs.components.transform import Transform
-from pygamine.util.utils import Anchorable, MouseInteractive
+from pygamine.ui_widgets.anchorable import Anchorable
+from pygamine.ui_widgets.mouse_interactive import MouseInteractive
 
 
 class StateObject(Anchorable, MouseInteractive, GameObject):

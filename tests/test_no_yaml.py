@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 NEEDS_YAML = {
     "AssetManager",
     "PanelLoader",
-    "PanelLoaderExt",
     "make_factory",
     "make_animated_factory",
     "make_slider_factory",

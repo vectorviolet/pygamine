@@ -68,7 +68,6 @@ if TYPE_CHECKING:
     from pygamine.ecs.components.component import (
         Component as Component,
         Behaviour as Behaviour,
-        MonoBehaviour as MonoBehaviour,
     )
     from pygamine.ecs.components.transform import Transform as Transform
     from pygamine.ecs.components.sprite_renderer2d import (
@@ -100,7 +99,6 @@ if TYPE_CHECKING:
     # Panels / UI
     from pygamine.panels.panel_manager import PanelManager as PanelManager
     from pygamine.panels.panel_loader import PanelLoader as PanelLoader
-    from pygamine.panels.panel_loader_ext import PanelLoaderExt as PanelLoaderExt
     from pygamine.panels.panel_factory import (
         make_factory as make_factory,
         make_animated_factory as make_animated_factory,
@@ -115,10 +113,12 @@ if TYPE_CHECKING:
     from pygamine.ui_widgets.menu_controller import MenuController as MenuController
 
     # Utils
-    from pygamine.util.utils import (
+    from pygamine.ui_widgets.anchorable import (
         Anchorable as Anchorable,
-        MouseInteractive as MouseInteractive,
         resolve_size as resolve_size,
+    )
+    from pygamine.ui_widgets.mouse_interactive import (
+        MouseInteractive as MouseInteractive,
     )
     from pygamine.util.math_utils import (
         distance as distance,
@@ -161,7 +161,6 @@ if TYPE_CHECKING:
         Codec as Codec,
         JSONCodec as JSONCodec,
         TypedJSONCodec as TypedJSONCodec,
-        PickleCodec as PickleCodec,
     )
     from pygamine.net.transport import (
         Connection as Connection,
@@ -200,7 +199,6 @@ _EXPORTS: dict[str, str] = {
     # ECS components
     "Component": "pygamine.ecs.components.component",
     "Behaviour": "pygamine.ecs.components.component",
-    "MonoBehaviour": "pygamine.ecs.components.component",
     "Transform": "pygamine.ecs.components.transform",
     "SpriteRenderer2D": "pygamine.ecs.components.sprite_renderer2d",
     "Rigidbody2D": "pygamine.ecs.components.rigidbody2d",
@@ -223,7 +221,6 @@ _EXPORTS: dict[str, str] = {
     # Panels / UI
     "PanelManager": "pygamine.panels.panel_manager",
     "PanelLoader": "pygamine.panels.panel_loader",
-    "PanelLoaderExt": "pygamine.panels.panel_loader_ext",
     "make_factory": "pygamine.panels.panel_factory",
     "make_animated_factory": "pygamine.panels.panel_factory",
     "make_slider_factory": "pygamine.panels.panel_factory",
@@ -236,9 +233,9 @@ _EXPORTS: dict[str, str] = {
     "MenuController": "pygamine.ui_widgets.menu_controller",
     # Utils
     "ALPHA_BLIT": "pygamine.util.blend",
-    "Anchorable": "pygamine.util.utils",
-    "MouseInteractive": "pygamine.util.utils",
-    "resolve_size": "pygamine.util.utils",
+    "Anchorable": "pygamine.ui_widgets.anchorable",
+    "MouseInteractive": "pygamine.ui_widgets.mouse_interactive",
+    "resolve_size": "pygamine.ui_widgets.anchorable",
     "distance": "pygamine.util.math_utils",
     "angle_between_points": "pygamine.util.math_utils",
     "angle_of_delta": "pygamine.util.math_utils",
@@ -266,7 +263,6 @@ _EXPORTS: dict[str, str] = {
     "Codec": "pygamine.net.protocol",
     "JSONCodec": "pygamine.net.protocol",
     "TypedJSONCodec": "pygamine.net.protocol",
-    "PickleCodec": "pygamine.net.protocol",
     "Connection": "pygamine.net.transport",
     "BaseClient": "pygamine.net.transport",
     "BaseServer": "pygamine.net.transport",

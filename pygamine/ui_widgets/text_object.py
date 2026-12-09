@@ -9,7 +9,7 @@ from pygamine.util.localization import (
     Localization,
     localization as default_localization,
 )
-from pygamine.util.utils import Anchorable
+from pygamine.ui_widgets.anchorable import Anchorable
 from pygamine.ecs.game_object import GameObject
 from pygamine.ecs.components.sprite_renderer2d import SpriteRenderer2D
 

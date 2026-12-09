@@ -9,14 +9,17 @@ Wire format for every message:
     [ 4-byte big-endian unsigned length ][ <length> bytes of serialized body ]
 
 The body codec is pluggable (see `Codec`). The default is JSON, which is safe
-to read from an untrusted peer. Pickle is offered too, but read the warning on
-`PickleCodec` before you reach for it.
+to read from an untrusted peer.
+
+There is deliberately no pickle codec. Unpickling bytes from another machine
+lets that machine run any code on this one, which is never acceptable for a
+network connection to a peer you don't fully control. `JSONCodec` and
+`TypedJSONCodec` cover the same need safely; don't add a pickle codec back.
 """
 
 from __future__ import annotations
 
 import json
-import pickle
 import socket
 import struct
 from typing import Any, Protocol as TypingProtocol
@@ -96,21 +99,6 @@ class TypedJSONCodec:
         return cls.from_dict(data) if cls is not None else data
 
 
-class PickleCodec:
-    """Sends whole Python objects.
-
-    WARNING: pickle.loads() on bytes from a socket is arbitrary remote code
-    execution — a malicious peer can run code in your process. Only acceptable
-    on a fully trusted LAN. Prefer JSONCodec + to_dict/from_dict.
-    """
-
-    def encode(self, message: Any) -> bytes:  # noqa: PLR6301 -- implements Codec
-        return pickle.dumps(message)
-
-    def decode(self, raw: bytes) -> Any:  # noqa: PLR6301 -- implements Codec
-        return pickle.loads(raw)
-
-
 def _recv_exactly(sock: socket.socket, length: int) -> bytes | None:
     """Read exactly `length` bytes, or None if the peer closed the connection.
 
@@ -162,5 +150,5 @@ class Protocol:
 
         try:
             return self.codec.decode(body)
-        except (ValueError, pickle.UnpicklingError) as exc:
+        except ValueError as exc:
             raise ProtocolError(f"could not decode message: {exc}") from exc

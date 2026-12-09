@@ -90,8 +90,7 @@ matching dependency entry.
 | Module | Exports |
 |---|---|
 | `panels.panel_manager` | `PanelManager` — named panels with `current_panel` switching |
-| `panels.panel_loader` | `PanelLoader` — YAML → objects via registered factories |
-| `panels.panel_loader_ext` | `PanelLoaderExt` — adds `object_templates` inheritance |
+| `panels.panel_loader` | `PanelLoader` — YAML → objects via registered factories; `object_templates` inheritance and layout groups |
 | `panels.panel_factory` | `make_factory`, `make_text_factory` |
 
 ### ECS
@@ -104,7 +103,7 @@ matching dependency entry.
 | `ecs.animated_sprite` | `AnimatedSprite`, `AnimatedSpriteFactory` |
 | `ecs.game_audio` | `GameAudio` — music streamed through `pygame.mixer.music`, SFX on a pool of free channels (a full pool drops the new sound by default), with music, SFX and master volume control |
 | `ecs.sound_manager` | `SoundManager` — static per-channel volume/play helpers on top of `pygame.mixer` |
-| `ecs.components.component` | `Component`, `Behaviour`, `MonoBehaviour` |
+| `ecs.components.component` | `Component`, `Behaviour` |
 | `ecs.components.transform` | `Transform` — anchored pos/size relative to parent |
 | `ecs.components.sprite_renderer2d` | `SpriteRenderer2D` |
 | `ecs.components.rigidbody2d` | `Rigidbody2D` |
@@ -116,12 +115,13 @@ matching dependency entry.
 | `ui_widgets.text_object` | `TextObject` — single- or multi-state label |
 | `ui_widgets.menu_controller` | `MenuController` — keyboard-navigable button list |
 | `ui_widgets.input_box` | `InputBox` |
+| `ui_widgets.mouse_interactive` | `MouseInteractive` — hover and click tracking mixin |
+| `ui_widgets.anchorable` | `Anchorable`, `resolve_size`, `ANCHORS` — position a widget against its parent's anchor |
 | `ui_widgets.tooltip` | `Tooltip`, `TooltipManager` — hover tooltip with key prompt |
 
 ### Utilities
 | Module | Exports |
 |---|---|
-| `util.utils` | `MouseInteractive`, `Anchorable`, `resolve_size`, `ANCHORS` |
 | `util.math_utils` | Vector and angle helpers |
 | `util.text_wrap` | `wrap_text` — word wrap for a pygame font (optional `max_lines` with an ellipsis, optional `break_words`) |
 | `util.spatial_grid` | `SpatialGrid` — uniform spatial hash grid; turns O(N²) neighbour/overlap queries into roughly O(N) |
@@ -141,7 +141,7 @@ GUI-free and application-agnostic — these classes move framed messages over TC
 
 | Module | Exports |
 |---|---|
-| `net.protocol` | `Protocol` — wire framing (4-byte length prefix + body) and pluggable `Codec`s: `JSONCodec` (default, safe for untrusted peers), `TypedJSONCodec`, `PickleCodec` (trusted peers only — see its own warning), `ProtocolError` |
+| `net.protocol` | `Protocol` — wire framing (4-byte length prefix + body) and pluggable `Codec`s: `JSONCodec` (default, safe for untrusted peers), `TypedJSONCodec`, `ProtocolError`; there is no pickle codec because unpickling peer bytes runs arbitrary code |
 | `net.transport` | `Connection`, `BaseClient`, `BaseServer` — socket plumbing built on `Protocol`, callback-driven |
 
 ## Quick examples

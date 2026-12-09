@@ -15,7 +15,7 @@ from pygamine.panels.panel_factory import make_scrolling_panel_factory
 from pygamine.panels.panel_loader import PanelLoader
 from pygamine.panels.panel_manager import PanelManager
 from pygamine.ui_widgets.scrolling_panel import ScrollingPanel
-from pygamine.util.utils import MouseInteractive
+from pygamine.ui_widgets.mouse_interactive import MouseInteractive
 
 
 class Block(MouseInteractive, GameObject):

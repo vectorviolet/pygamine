@@ -13,7 +13,6 @@ import pytest
 
 from pygamine.net.protocol import (
     JSONCodec,
-    PickleCodec,
     Protocol,
     ProtocolError,
     TypedJSONCodec,
@@ -24,7 +23,7 @@ from _util import FakeSocket
 MESSAGE = {"command": "!SHOOT", "value": [1, 2.5, "x", None]}
 
 
-@pytest.mark.parametrize("codec", [JSONCodec(), PickleCodec()])
+@pytest.mark.parametrize("codec", [JSONCodec()])
 def test_send_then_recv_round_trips(codec):
     """A message written by send() is read back identically by recv()."""
     proto = Protocol(codec)
@@ -105,11 +104,7 @@ def test_recv_raises_on_truncated_body():
 
 
 def test_recv_raises_on_garbage_body():
-    """A well-framed but undecodable body is a ProtocolError, not a crash.
-
-    (You can write this honest test against JSON; you cannot against pickle,
-    where the honest outcome of hostile bytes is 'arbitrary code runs'.)
-    """
+    """A well-framed but undecodable body is a ProtocolError, not a crash."""
     proto = Protocol(JSONCodec())
     body = b"this is not json {{{"
     framed = struct.pack("!I", len(body)) + body
