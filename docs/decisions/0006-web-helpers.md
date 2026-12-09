@@ -90,3 +90,10 @@ in it.
 - Detecting a private window and warning only then: not possible (see the measurements above).
 - A second pill for notices: two messages could overlap or stack; one slot where the newest wins
   keeps one message on screen.
+
+## Update 2026-12-09
+
+The private `_window_mode` and `_is_fullscreen` aliases named above were removed in 1.2
+(issue #115). On the web `window_mode` reports the requested mode at once and the
+browser's real state after it settles, so `window_mode == "fullscreen"` replaces
+`_is_fullscreen`.

@@ -71,7 +71,9 @@ def test_init_stores_basic_attributes():
     app = _TrackedApp()
     assert app._fps == 0
     assert isinstance(app.mouse, Mouse)
-    assert app._is_fullscreen is True  # __init__ ends by calling set_fullscreen()
+    assert (
+        app.display.is_fullscreen is True
+    )  # __init__ ends by calling set_fullscreen()
 
 
 def test_init_sizes_the_canvas_to_match_the_real_display_1to1():
@@ -137,19 +139,19 @@ def test_set_fullscreen_and_set_windowed_size_the_canvas_to_their_own_actual_siz
     """set_windowed() and set_fullscreen() each rebuild self.window to match
     whatever physical size *that* mode actually uses -- `.size` tracks the
     real current canvas, not a fixed authored resolution. They differ in
-    `.display_surface`'s size/flags and in `._is_fullscreen`, and now also
+    `.display_surface`'s size/flags and in `display.is_fullscreen`, and now also
     in `.size`/`.window` itself."""
     app = _TrackedApp()
 
     app.set_windowed()
     assert app.size == app.display.windowed_physical_size()
     assert app.window.get_size() == app.display_surface.get_size()
-    assert app._is_fullscreen is False
+    assert app.display.is_fullscreen is False
 
     app.set_fullscreen()
     assert app.size == app.fullscreen_size
     assert app.window.get_size() == app.display_surface.get_size()
-    assert app._is_fullscreen is True
+    assert app.display.is_fullscreen is True
 
 
 def test_set_fullscreen_display_surface_matches_real_screen_size():
@@ -356,12 +358,12 @@ def test_set_resolution_does_not_switch_mode_from_fullscreen():
     for whenever windowed mode is next entered."""
     app = _TrackedApp()
     _pin_dimensions(app, windowed=(1920, 1080), fullscreen=(1920, 1080))
-    assert app._is_fullscreen is True
+    assert app.display.is_fullscreen is True
     display_size_before = app.display_surface.get_size()
 
     app.set_resolution((1024, 576))
 
-    assert app._is_fullscreen is True
+    assert app.display.is_fullscreen is True
     assert (
         app.display_surface.get_size() == display_size_before
     )  # untouched -- still fullscreen
@@ -374,7 +376,7 @@ def test_set_resolution_resizes_immediately_when_already_windowed():
 
     app.set_resolution((1024, 576))
 
-    assert app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
     assert app.display_surface.get_size() == (1024, 576)
 
 
@@ -423,7 +425,7 @@ def test_cycle_resolution_advances_through_the_sorted_list():
 
     assert first == options[0]
     assert app.display_surface.get_size() == first
-    assert app._is_fullscreen is False
+    assert app.display.is_fullscreen is False
 
     second = app.cycle_resolution(1)
     assert second == options[1]
@@ -442,7 +444,7 @@ def test_cycle_resolution_does_not_switch_mode_from_fullscreen():
 
     assert first == options[0]
     assert app.resolution == options[0]
-    assert app._is_fullscreen is True
+    assert app.display.is_fullscreen is True
     assert app.display_surface.get_size() == display_size_before
 
 
@@ -487,7 +489,7 @@ def test_restore_window_settings_applies_a_saved_windowed_mode_and_size():
 
     app.restore_window_settings({"window_mode": "windowed", "window_size": [640, 480]})
 
-    assert app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
     assert app.resolution == (640, 480)
     assert app.display_surface.get_size() == (640, 480)
 
@@ -497,7 +499,7 @@ def test_restore_window_settings_applies_a_saved_borderless_mode():
 
     app.restore_window_settings({"window_mode": "borderless"})
 
-    assert app._window_mode == "borderless"
+    assert app.window_mode == "borderless"
 
 
 def test_restore_window_settings_defaults_to_fullscreen_when_nothing_saved():
@@ -505,7 +507,7 @@ def test_restore_window_settings_defaults_to_fullscreen_when_nothing_saved():
 
     app.restore_window_settings({})
 
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
 
 
 def test_restore_window_settings_defaults_to_fullscreen_for_an_unknown_mode():
@@ -513,7 +515,7 @@ def test_restore_window_settings_defaults_to_fullscreen_for_an_unknown_mode():
 
     app.restore_window_settings({"window_mode": "some_future_mode"})
 
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
 
 
 def test_window_settings_round_trips_through_restore_window_settings():
@@ -527,7 +529,7 @@ def test_window_settings_round_trips_through_restore_window_settings():
     _pin_dimensions(app2, windowed=(320, 240), fullscreen=(1920, 1080))
     app2.restore_window_settings(saved)
 
-    assert app2._window_mode == app._window_mode
+    assert app2.window_mode == app.window_mode
     assert app2.resolution == app.resolution
 
 
@@ -535,11 +537,11 @@ def test_reset_window_settings_returns_to_fullscreen_with_no_override():
     app = _TrackedApp()
     app.set_resolution((640, 480))
     app.set_windowed()
-    assert app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
 
     app.reset_window_settings()
 
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
     assert app.display._resolution_override is None
 
 
@@ -885,14 +887,14 @@ def test_frame_records_the_work_time_without_the_wait_for_the_cap():
 
 
 def test_f11_calls_set_borderless_fullscreen_when_currently_fullscreen():
-    """__init__ ends by calling set_fullscreen(), so _window_mode is already
+    """__init__ ends by calling set_fullscreen(), so window_mode is already
     "fullscreen" at construction -- the first F11 press must advance to
     borderless, not straight back to windowed or re-enter set_fullscreen()
     (the original bug: checking `self.size == self.windowed_size`
     couldn't tell fullscreen from windowed, since both methods set the
     same `.size`)."""
     app = _TrackedApp()
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
 
     calls = []
     app.set_fullscreen = lambda: calls.append("set_fullscreen")
@@ -907,7 +909,7 @@ def test_f11_calls_set_borderless_fullscreen_when_currently_fullscreen():
 def test_f11_calls_set_windowed_when_currently_borderless():
     app = _TrackedApp()
     app.set_borderless_fullscreen()
-    assert app._window_mode == "borderless"
+    assert app.window_mode == "borderless"
 
     calls = []
     app.set_fullscreen = lambda: calls.append("set_fullscreen")
@@ -922,7 +924,7 @@ def test_f11_calls_set_windowed_when_currently_borderless():
 def test_f11_calls_set_fullscreen_when_currently_windowed():
     app = _TrackedApp()
     app.set_windowed()
-    assert app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
 
     calls = []
     app.set_fullscreen = lambda: calls.append("set_fullscreen")
@@ -936,16 +938,16 @@ def test_f11_calls_set_fullscreen_when_currently_windowed():
 
 def test_f11_cycles_through_all_three_modes_and_wraps_around():
     app = _TrackedApp()
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
 
     app._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
-    assert app._window_mode == "borderless"
+    assert app.window_mode == "borderless"
 
     app._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
-    assert app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
 
     app._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
-    assert app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
 
 
 def test_set_borderless_fullscreen_sets_display_surface_to_fullscreen_size():
@@ -955,8 +957,10 @@ def test_set_borderless_fullscreen_sets_display_surface_to_fullscreen_size():
     app.set_borderless_fullscreen()
 
     assert app.display_surface.get_size() == app.fullscreen_size
-    assert app._window_mode == "borderless"
-    assert app._is_fullscreen is False  # only exclusive FULLSCREEN counts as fullscreen
+    assert app.window_mode == "borderless"
+    assert (
+        app.display.is_fullscreen is False
+    )  # only exclusive FULLSCREEN counts as fullscreen
 
 
 def test_set_borderless_fullscreen_keeps_mouse_scale_at_identity():
@@ -1698,16 +1702,14 @@ def test_f11_on_the_web_reports_the_requested_mode_at_once_and_the_real_one_afte
 ):
     app = _TrackedApp()
     # The browser's state, not the Display's (which starts as "fullscreen").
-    assert not app._is_fullscreen
-    assert app.window_mode == app._window_mode == "windowed"
+    assert app.window_mode == "windowed"
     app._handle_core_event(F11)
     assert browser.fullscreen_requests == [True]
     assert browser.document.fullscreenElement is None  # the browser is slow
-    assert app._is_fullscreen  # but the requested mode is already reported
-    assert app.window_mode == app._window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"  # the requested mode is reported at once
     browser.settle()
     app._frame()
-    assert app._is_fullscreen and app.window_mode == "fullscreen"
+    assert app.window_mode == "fullscreen"
     app._handle_core_event(F11)
     assert app.window_mode == "windowed"
     browser.settle()
@@ -1729,7 +1731,7 @@ def test_a_refused_fullscreen_request_leaves_the_mode_and_allows_another_try(bro
     app._handle_core_event(F11)
     browser.reject()
     app._frame()
-    assert app.window_mode == "windowed" and not app._is_fullscreen
+    assert app.window_mode == "windowed"
     assert app.mode_label.opacity() == 0  # nothing happened, nothing is shown
     app._handle_core_event(F11)
     assert browser.fullscreen_requests == [True, True]
@@ -1862,7 +1864,7 @@ def test_a_subclass_can_read_window_mode_while_the_app_is_being_built(browser):
 
     class Reader(_TrackedApp):
         def on_canvas_resized(self, new_size):
-            seen.append((self.window_mode, self._is_fullscreen))
+            seen.append(self.window_mode)
 
     Reader()
     assert seen  # the first set_fullscreen() ran the hook without an error

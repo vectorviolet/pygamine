@@ -46,3 +46,8 @@ not break them.
 None known. Every `Display` call that reaches a public setter (`set_window_mode`,
 the three mode setters, `set_resolution`) goes through the `Application` method, so
 a subclass override is honored from every nested path.
+
+## Update 2026-12-09
+
+The `_window_mode` and `_is_fullscreen` aliases were removed in 1.2 (issue #115). Use
+`window_mode` and `display.is_fullscreen` instead. `_present` is still an alias.

@@ -366,21 +366,6 @@ class Application:
             return "fullscreen" if self._web_fullscreen() else "windowed"
         return self.display.window_mode
 
-    @property
-    def _window_mode(self) -> WindowMode:
-        """Read-only alias of window_mode, kept for games that read it."""
-        return self.window_mode
-
-    @property
-    def _is_fullscreen(self) -> bool:
-        """True only for exclusive FULLSCREEN -- kept as a read-only alias
-        for existing callers that only care about the
-        fullscreen/not-fullscreen distinction. On the web it is the
-        browser's fullscreen state (see `_web_fullscreen()`)."""
-        if web.is_web():
-            return self._web_fullscreen()
-        return self.display.is_fullscreen
-
     def _web_fullscreen(self) -> bool:
         """The page's fullscreen state: what was requested while the browser
         has not answered yet, else what the browser reports. A browser applies
