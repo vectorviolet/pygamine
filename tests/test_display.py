@@ -146,14 +146,15 @@ def test_windowed_physical_size_respects_margin_and_never_upscales():
 
 
 def test_resolution_override_wins_and_clears():
-    display, _ = _make()
+    display = _make_on_screen()
     auto = display.resolution
+    pick = (_screen()[0] // 2, _screen()[1] // 2)
     display.set_fullscreen()
-    display.set_resolution((1280, 720))
-    assert display.resolution == (1280, 720)
+    display.set_resolution(pick)
+    assert display.resolution == pick
     assert display.window_mode == "fullscreen"  # a pick never switches mode
     assert display.auto_windowed_physical_size() == auto
-    assert display.resolution == (1280, 720)  # override survives the auto query
+    assert display.resolution == pick  # override survives the auto query
     display.clear_resolution_override()
     assert display.resolution == auto
 
@@ -167,6 +168,9 @@ def test_available_resolutions_filters_and_keeps_current_pick():
     assert set(options) <= set(COMMON_RESOLUTIONS) | {display.resolution}
     display.set_resolution((999, 555))
     assert (999, 555) in display.available_resolutions()
+    display.set_resolution((1999, 1555))  # doesn't fit: the real size is listed
+    assert (1999, 1555) not in display.available_resolutions()
+    assert display.resolution in display.available_resolutions()
 
 
 def test_window_settings_round_trip_and_unknown_mode_falls_back():
@@ -183,9 +187,7 @@ def test_window_settings_round_trip_and_unknown_mode_falls_back():
     assert display.window_mode == "fullscreen"
     display.reset_window_settings()
     assert display.window_mode == "fullscreen"
-    assert display.window_settings()["window_size"] == list(
-        display.auto_windowed_physical_size()
-    )
+    assert "window_size" not in display.window_settings()
 
 
 def test_render_scale_resizes_canvas_and_updates_mouse_scale():
@@ -251,3 +253,155 @@ def test_application_reexports_display_names():
     assert application.WINDOW_MARGIN == WINDOW_MARGIN
     assert application.COMMON_RESOLUTIONS is COMMON_RESOLUTIONS
     assert application.Application.WINDOW_MODES is WINDOW_MODES
+
+
+# ── a saved size larger than the screen (#113) ──────────────────────────
+
+
+def _screen() -> tuple[int, int]:
+    """The desktop size. query_screen_size() reports the current mode once an
+    earlier test has opened a window, so these tests set the screen on the
+    Display from here instead."""
+    return pygame.display.get_desktop_sizes()[0]
+
+
+def _make_on_screen() -> Display:
+    display, _ = _make()
+    display.fullscreen_size = display.fullscreen_width, display.fullscreen_height = (
+        _screen()
+    )
+    return display
+
+
+@pytest.mark.parametrize("factor", [1.0, 1.25])
+def test_an_oversized_override_falls_back_to_the_automatic_size(factor):
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    display.windowed_width, display.windowed_height = screen_w, screen_h
+    display.set_resolution((round(screen_w * factor), round(screen_h * factor)))
+    auto = display.auto_windowed_physical_size()
+    assert auto == (round(screen_w * WINDOW_MARGIN), round(screen_h * WINDOW_MARGIN))
+    assert display.windowed_physical_size() == auto
+    assert display.resolution == auto
+    assert display.available_resolutions()
+    assert all(
+        w <= WINDOW_MARGIN * screen_w and h <= WINDOW_MARGIN * screen_h
+        for w, h in display.available_resolutions()
+    )
+    display.set_windowed()
+    assert display.display_surface.get_size() == auto
+    x, y = pygame.display.get_window_position()
+    assert x >= 0 and y >= 0  # the title bar is on the screen
+    assert display.window_mode == "windowed"
+
+
+def test_an_override_that_fits_is_used_as_before():
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    size = (int(WINDOW_MARGIN * screen_w) // 2, int(WINDOW_MARGIN * screen_h) // 2)
+    display.set_resolution(size)
+    assert display.windowed_physical_size() == size
+    assert display.resolution == size
+    assert size in display.available_resolutions()
+    display.set_windowed()
+    assert display.display_surface.get_size() == size
+
+
+def test_an_override_exactly_at_the_margin_fits():
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    size = (int(WINDOW_MARGIN * screen_w), int(WINDOW_MARGIN * screen_h))
+    display.set_resolution(size)
+    assert display.resolution == size
+
+
+def test_an_oversized_override_is_not_listed_and_cycling_uses_real_sizes():
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    big = (screen_w * 2, screen_h * 2)
+    display.set_resolution(big)
+    options = display.available_resolutions()
+    assert big not in options
+    assert display.resolution in options
+    new_size = display.cycle_resolution()
+    assert new_size != big and new_size in options
+
+
+def test_leaving_fullscreen_with_an_oversized_override_fits_and_is_centered():
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    display.restore_window_settings(
+        {"window_mode": "fullscreen", "window_size": [screen_w, screen_h]}
+    )
+    assert display.window_mode == "fullscreen"
+    display.cycle_window_mode()  # borderless
+    display.cycle_window_mode()  # windowed
+    assert display.window_mode == "windowed"
+    size = display.display_surface.get_size()
+    assert size == display.auto_windowed_physical_size()
+    assert size[0] < screen_w and size[1] < screen_h
+    screen = pygame.Rect(0, 0, screen_w, screen_h)
+    expected = display.display_surface.get_rect(center=screen.center).topleft
+    assert pygame.display.get_window_position() == expected
+
+
+def test_switching_resolution_while_windowed_checks_the_size():
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    display.set_windowed()
+    display.set_resolution((screen_w, screen_h))
+    assert display.display_surface.get_size() == display.auto_windowed_physical_size()
+
+
+def test_the_saved_oversized_choice_survives_window_settings():
+    """A game writes window_settings() back; opening must not replace the saved
+    size with the fallback, and the size is used again on a bigger screen."""
+    screen_w, screen_h = _screen()
+    display = _make_on_screen()
+    big = [screen_w * 2, screen_h * 2]
+    display.restore_window_settings({"window_mode": "windowed", "window_size": big})
+    assert display.window_settings()["window_size"] == big
+    assert display.resolution != tuple(big)
+    display.fullscreen_width, display.fullscreen_height = screen_w * 4, screen_h * 4
+    assert display.resolution == tuple(big)
+
+
+@pytest.mark.parametrize(
+    "screen",
+    [(1920, 1080), (2560, 1440), (1366, 768), (2256, 1504), (1280, 800), (1024, 768)],
+)
+def test_the_automatic_size_always_fits_by_the_same_rule(screen):
+    """Rounding the automatic size must not push it past the limit it is
+    checked against (1093 against 1092.8 on 1366 wide)."""
+    display, _ = _make()
+    display.fullscreen_width, display.fullscreen_height = screen
+    display.windowed_width, display.windowed_height = screen  # the largest request
+    auto = display.auto_windowed_physical_size()
+    assert display._fits_screen(auto)
+    assert display.resolution == auto
+    assert auto in display.available_resolutions()
+
+
+def test_the_automatic_size_on_common_screens_is_unchanged():
+    expected = {
+        (1920, 1080): (1536, 864),
+        (1366, 768): (1093, 614),
+        (2256, 1504): (1805, 1203),
+    }
+    for screen, size in expected.items():
+        display, _ = _make()
+        display.fullscreen_width, display.fullscreen_height = screen
+        display.windowed_width, display.windowed_height = screen
+        assert display.auto_windowed_physical_size() == size
+
+
+def test_window_settings_has_no_size_until_the_player_picks_one():
+    """A player who never picked a size must not get this screen's automatic size
+    frozen into the save, to be restored as a pick on a bigger screen."""
+    display = _make_on_screen()
+    display.set_windowed()
+    assert display.window_settings() == {"window_mode": "windowed"}
+    display.restore_window_settings(display.window_settings())
+    assert display._resolution_override is None
+    display.set_resolution((_screen()[0] // 2, _screen()[1] // 2))
+    assert display.window_settings()["window_size"] == list(display.resolution)

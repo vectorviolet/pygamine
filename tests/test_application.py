@@ -467,13 +467,18 @@ def test_cycle_resolution_wraps_around_in_both_directions():
 # methods independently around a SaveStore-backed settings dict.
 
 
-def test_window_settings_reports_the_current_mode_and_resolution():
+def test_window_settings_reports_the_current_mode_and_the_picked_resolution():
     app = _TrackedApp()
     app.set_windowed()
 
-    settings = app.window_settings()
+    assert app.window_settings() == {"window_mode": "windowed"}  # no pick, no size
 
-    assert settings == {"window_mode": "windowed", "window_size": list(app.resolution)}
+    app.set_resolution((640, 480))
+
+    assert app.window_settings() == {
+        "window_mode": "windowed",
+        "window_size": [640, 480],
+    }
 
 
 def test_restore_window_settings_applies_a_saved_windowed_mode_and_size():

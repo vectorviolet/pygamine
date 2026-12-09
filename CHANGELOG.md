@@ -19,6 +19,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 - `Slider` no longer shows gaps between the fill and the round head, or fill sticking out of the head near 0. The fill is the track's own shape cut off straight at the head's center, and the head covers the cut (a full slider is filled to the end). A custom `handle_size` shorter than the track leaves the cut visible above and below the head. The head is now placed on a whole pixel and moves exactly one pixel per pointer pixel; it can sit up to half a pixel off the exact value position.
 - Going from fullscreen to windowed centers the window on its monitor. After borderless it landed at the screen's top-left corner with its title bar off the screen (#111).
+- A saved window size that doesn't fit the screen (the `WINDOW_MARGIN` rule) is no longer used: the window opens at the automatic size, with its title bar on the screen. `resolution` and `available_resolutions()` report the size really used, on every path (start, fullscreen to windowed, resolution picker). The saved size stays saved: `window_settings()` writes the player's own pick (and no `window_size` at all when they never picked one, so the automatic size isn't frozen on a bigger screen later), and the pick is used again on a bigger screen (#113).
 
 ## [1.1.0] — 2026-12-07
 
