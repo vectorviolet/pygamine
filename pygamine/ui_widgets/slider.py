@@ -7,7 +7,8 @@ import pygame
 from pygamine.ecs.game_object import GameObject
 from pygamine.ecs.components.sprite_renderer2d import SpriteRenderer2D
 from pygamine.util.math_utils import clamp01
-from pygamine.util.utils import Anchorable, MouseInteractive
+from pygamine.ui_widgets.anchorable import Anchorable
+from pygamine.ui_widgets.mouse_interactive import MouseInteractive
 
 
 class Slider(Anchorable, MouseInteractive, GameObject):

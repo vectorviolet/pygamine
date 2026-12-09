@@ -1,4 +1,4 @@
-"""Unit tests for utils.resolve_size and Anchorable.resolve_pos.
+"""Unit tests for resolve_size and Anchorable.resolve_pos.
 
 These pin the YAML-driven layout math every panel/UI object goes through
 (config/panels.yaml's `size`/`position`/`anchor` keys) -- a regression here
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from pygamine.util.utils import Anchorable, resolve_size
+from pygamine.ui_widgets.anchorable import Anchorable, resolve_size
 
 
 # ── resolve_size ──────────────────────────────────────────────────────────

@@ -114,10 +114,12 @@ if TYPE_CHECKING:
     from pygamine.ui_widgets.menu_controller import MenuController as MenuController
 
     # Utils
-    from pygamine.util.utils import (
+    from pygamine.ui_widgets.anchorable import (
         Anchorable as Anchorable,
-        MouseInteractive as MouseInteractive,
         resolve_size as resolve_size,
+    )
+    from pygamine.ui_widgets.mouse_interactive import (
+        MouseInteractive as MouseInteractive,
     )
     from pygamine.util.math_utils import (
         distance as distance,
@@ -233,9 +235,9 @@ _EXPORTS: dict[str, str] = {
     "MenuController": "pygamine.ui_widgets.menu_controller",
     # Utils
     "ALPHA_BLIT": "pygamine.util.blend",
-    "Anchorable": "pygamine.util.utils",
-    "MouseInteractive": "pygamine.util.utils",
-    "resolve_size": "pygamine.util.utils",
+    "Anchorable": "pygamine.ui_widgets.anchorable",
+    "MouseInteractive": "pygamine.ui_widgets.mouse_interactive",
+    "resolve_size": "pygamine.ui_widgets.anchorable",
     "distance": "pygamine.util.math_utils",
     "angle_between_points": "pygamine.util.math_utils",
     "angle_of_delta": "pygamine.util.math_utils",

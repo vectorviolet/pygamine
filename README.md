@@ -115,12 +115,13 @@ matching dependency entry.
 | `ui_widgets.text_object` | `TextObject` — single- or multi-state label |
 | `ui_widgets.menu_controller` | `MenuController` — keyboard-navigable button list |
 | `ui_widgets.input_box` | `InputBox` |
+| `ui_widgets.mouse_interactive` | `MouseInteractive` — hover and click tracking mixin |
+| `ui_widgets.anchorable` | `Anchorable`, `resolve_size`, `ANCHORS` — position a widget against its parent's anchor |
 | `ui_widgets.tooltip` | `Tooltip`, `TooltipManager` — hover tooltip with key prompt |
 
 ### Utilities
 | Module | Exports |
 |---|---|
-| `util.utils` | `MouseInteractive`, `Anchorable`, `resolve_size`, `ANCHORS` |
 | `util.math_utils` | Vector and angle helpers |
 | `util.text_wrap` | `wrap_text` — word wrap for a pygame font (optional `max_lines` with an ellipsis, optional `break_words`) |
 | `util.spatial_grid` | `SpatialGrid` — uniform spatial hash grid; turns O(N²) neighbour/overlap queries into roughly O(N) |

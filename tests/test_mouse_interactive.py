@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pygame
 
-from pygamine.util.utils import MouseInteractive
+from pygamine.ui_widgets.mouse_interactive import MouseInteractive
 
 
 class _Box(MouseInteractive):

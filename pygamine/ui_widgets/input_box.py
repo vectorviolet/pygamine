@@ -12,7 +12,8 @@ import pygame
 from pygamine.ecs.game_object import GameObject
 from pygamine.ecs.components.sprite_renderer2d import SpriteRenderer2D
 from pygamine.ecs.components.transform import Transform
-from pygamine.util.utils import Anchorable, MouseInteractive
+from pygamine.ui_widgets.anchorable import Anchorable
+from pygamine.ui_widgets.mouse_interactive import MouseInteractive
 
 _DEFAULT_FONT_SIZE = 32
 
