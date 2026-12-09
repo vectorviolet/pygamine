@@ -140,7 +140,7 @@ GUI-free and application-agnostic — these classes move framed messages over TC
 
 | Module | Exports |
 |---|---|
-| `net.protocol` | `Protocol` — wire framing (4-byte length prefix + body) and pluggable `Codec`s: `JSONCodec` (default, safe for untrusted peers), `TypedJSONCodec`, `PickleCodec` (trusted peers only — see its own warning), `ProtocolError` |
+| `net.protocol` | `Protocol` — wire framing (4-byte length prefix + body) and pluggable `Codec`s: `JSONCodec` (default, safe for untrusted peers), `TypedJSONCodec`, `ProtocolError`; there is no pickle codec because unpickling peer bytes runs arbitrary code |
 | `net.transport` | `Connection`, `BaseClient`, `BaseServer` — socket plumbing built on `Protocol`, callback-driven |
 
 ## Quick examples

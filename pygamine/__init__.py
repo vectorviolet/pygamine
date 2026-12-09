@@ -160,7 +160,6 @@ if TYPE_CHECKING:
         Codec as Codec,
         JSONCodec as JSONCodec,
         TypedJSONCodec as TypedJSONCodec,
-        PickleCodec as PickleCodec,
     )
     from pygamine.net.transport import (
         Connection as Connection,
@@ -264,7 +263,6 @@ _EXPORTS: dict[str, str] = {
     "Codec": "pygamine.net.protocol",
     "JSONCodec": "pygamine.net.protocol",
     "TypedJSONCodec": "pygamine.net.protocol",
-    "PickleCodec": "pygamine.net.protocol",
     "Connection": "pygamine.net.transport",
     "BaseClient": "pygamine.net.transport",
     "BaseServer": "pygamine.net.transport",
