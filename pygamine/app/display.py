@@ -299,11 +299,13 @@ class Display:
 
     def _fits_screen(self, size: tuple[int, int]) -> bool:
         """Whether a window of `size` leaves room for its title bar and borders:
-        the WINDOW_MARGIN rule, shared by the automatic size and the picker."""
-        return (
-            size[0] <= WINDOW_MARGIN * self.fullscreen_width
-            and size[1] <= WINDOW_MARGIN * self.fullscreen_height
-        )
+        the WINDOW_MARGIN rule, shared by the automatic size and the picker. The
+        limit is rounded to whole pixels, like the automatic size, which can land
+        half a pixel over the exact limit (1093 against 1092.8 on 1366 wide) but
+        always fits this rounded one."""
+        return size[0] <= round(WINDOW_MARGIN * self.fullscreen_width) and size[
+            1
+        ] <= round(WINDOW_MARGIN * self.fullscreen_height)
 
     def windowed_physical_size(self) -> tuple[int, int]:
         """The size set_windowed() uses: the explicit pick from
@@ -407,11 +409,15 @@ class Display:
         to round-trip. Merge this into a project's own larger settings
         dict (audio, gameplay, ...) before saving, e.g.
         `store.save({**app.window_settings(), "sfx_volume": ...})`."""
-        # The player's own pick, even while it doesn't fit this screen and
+        settings: dict = {"window_mode": self._window_mode}
+        # Only the player's own pick, even while it doesn't fit this screen and
         # windowed_physical_size() uses the automatic size instead: saving the
-        # fallback would lose the size they chose for a bigger screen.
-        size = self._resolution_override or self.auto_windowed_physical_size()
-        return {"window_mode": self._window_mode, "window_size": list(size)}
+        # fallback would lose the size they chose for a bigger screen. With no
+        # pick there is no key, so restore_window_settings() leaves the size
+        # automatic instead of freezing this screen's automatic size.
+        if self._resolution_override is not None:
+            settings["window_size"] = list(self._resolution_override)
+        return settings
 
     def reset_window_settings(self) -> None:
         """Restores window mode/resolution to the defaults (exclusive

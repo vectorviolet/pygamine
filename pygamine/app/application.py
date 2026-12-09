@@ -464,12 +464,14 @@ class Application:
         self.display.set_render_scale(scale)
 
     def available_resolutions(self) -> list[tuple[int, int]]:
-        """Common resolutions that fit this screen, plus the current pick."""
+        """Common resolutions that fit this screen, plus the size really in use.
+        A saved pick that doesn't fit this screen isn't listed."""
         return self.display.available_resolutions()
 
     @property
     def resolution(self) -> tuple[int, int]:
-        """The physical size set_windowed() will use right now."""
+        """The physical size set_windowed() will use right now: the explicit pick
+        if it fits this screen, otherwise the automatic size."""
         return self.display.resolution
 
     def set_resolution(self, size: tuple[int, int]) -> None:

@@ -187,9 +187,7 @@ def test_window_settings_round_trip_and_unknown_mode_falls_back():
     assert display.window_mode == "fullscreen"
     display.reset_window_settings()
     assert display.window_mode == "fullscreen"
-    assert display.window_settings()["window_size"] == list(
-        display.auto_windowed_physical_size()
-    )
+    assert "window_size" not in display.window_settings()
 
 
 def test_render_scale_resizes_canvas_and_updates_mouse_scale():
@@ -366,3 +364,44 @@ def test_the_saved_oversized_choice_survives_window_settings():
     assert display.resolution != tuple(big)
     display.fullscreen_width, display.fullscreen_height = screen_w * 4, screen_h * 4
     assert display.resolution == tuple(big)
+
+
+@pytest.mark.parametrize(
+    "screen",
+    [(1920, 1080), (2560, 1440), (1366, 768), (2256, 1504), (1280, 800), (1024, 768)],
+)
+def test_the_automatic_size_always_fits_by_the_same_rule(screen):
+    """Rounding the automatic size must not push it past the limit it is
+    checked against (1093 against 1092.8 on 1366 wide)."""
+    display, _ = _make()
+    display.fullscreen_width, display.fullscreen_height = screen
+    display.windowed_width, display.windowed_height = screen  # the largest request
+    auto = display.auto_windowed_physical_size()
+    assert display._fits_screen(auto)
+    assert display.resolution == auto
+    assert auto in display.available_resolutions()
+
+
+def test_the_automatic_size_on_common_screens_is_unchanged():
+    expected = {
+        (1920, 1080): (1536, 864),
+        (1366, 768): (1093, 614),
+        (2256, 1504): (1805, 1203),
+    }
+    for screen, size in expected.items():
+        display, _ = _make()
+        display.fullscreen_width, display.fullscreen_height = screen
+        display.windowed_width, display.windowed_height = screen
+        assert display.auto_windowed_physical_size() == size
+
+
+def test_window_settings_has_no_size_until_the_player_picks_one():
+    """A player who never picked a size must not get this screen's automatic size
+    frozen into the save, to be restored as a pick on a bigger screen."""
+    display = _make_on_screen()
+    display.set_windowed()
+    assert display.window_settings() == {"window_mode": "windowed"}
+    display.restore_window_settings(display.window_settings())
+    assert display._resolution_override is None
+    display.set_resolution((_screen()[0] // 2, _screen()[1] // 2))
+    assert display.window_settings()["window_size"] == list(display.resolution)
