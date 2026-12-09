@@ -297,9 +297,27 @@ class Display:
 
     # ── resolution ──────────────────────────────────────────────────────
 
+    def _fits_screen(self, size: tuple[int, int]) -> bool:
+        """Whether a window of `size` leaves room for its title bar and borders:
+        the WINDOW_MARGIN rule, shared by the automatic size and the picker."""
+        return (
+            size[0] <= WINDOW_MARGIN * self.fullscreen_width
+            and size[1] <= WINDOW_MARGIN * self.fullscreen_height
+        )
+
     def windowed_physical_size(self) -> tuple[int, int]:
-        if self._resolution_override is not None:
-            return self._resolution_override
+        """The size set_windowed() uses: the explicit pick from
+        set_resolution(), if it fits this screen by WINDOW_MARGIN, otherwise the
+        automatic best-fit size. A pick that doesn't fit (a size saved on a
+        bigger screen) is only skipped, not dropped: it comes back into use
+        once the screen is big enough."""
+        override = self._resolution_override
+        if override is not None and self._fits_screen(override):
+            return override
+        return self.auto_windowed_physical_size()
+
+    def auto_windowed_physical_size(self) -> tuple[int, int]:
+        """The automatic best-fit size, ignoring any explicit pick."""
         # Leave headroom for window chrome (title bar/borders) and never
         # upscale past the preferred windowed size -- cap the shrink factor at 1.0.
         fit = min(
@@ -311,31 +329,21 @@ class Display:
 
     def available_resolutions(self) -> list[tuple[int, int]]:
         """Common resolutions that fit this screen with room to spare for
-        window chrome (same margin windowed_physical_size() uses when there's
-        no explicit choice), plus whatever's currently selected so there's
-        always at least one entry and the current pick is never dropped."""
-        max_width = WINDOW_MARGIN * self.fullscreen_width
-        max_height = WINDOW_MARGIN * self.fullscreen_height
-        fitting = {
-            r for r in COMMON_RESOLUTIONS if r[0] <= max_width and r[1] <= max_height
-        }
+        window chrome (the same rule windowed_physical_size() applies to an
+        explicit pick), plus the size really in use (which always fits), so
+        there's always at least one entry. A saved pick that doesn't fit this
+        screen isn't listed."""
+        fitting = {r for r in COMMON_RESOLUTIONS if self._fits_screen(r)}
         fitting.add(self.resolution)
         return sorted(fitting)
 
-    def auto_windowed_physical_size(self) -> tuple[int, int]:
-        override, self._resolution_override = self._resolution_override, None
-        try:
-            return self.windowed_physical_size()
-        finally:
-            self._resolution_override = override
-
     @property
     def resolution(self) -> tuple[int, int]:
-        """The physical size set_windowed() will use right now -- either an
-        explicit pick from set_resolution()/cycle_resolution(),
+        """The physical size set_windowed() will use right now -- an explicit
+        pick from set_resolution()/cycle_resolution() that fits the screen,
         or the automatic best-fit size. Useful for a settings label to show
-        the current selection even before the player has ever gone windowed."""
-        return self._resolution_override or self.auto_windowed_physical_size()
+        the real window size even before the player has ever gone windowed."""
+        return self.windowed_physical_size()
 
     def set_resolution(self, size: tuple[int, int]) -> None:
         """Explicitly choose the physical window size set_windowed() uses,
@@ -399,7 +407,11 @@ class Display:
         to round-trip. Merge this into a project's own larger settings
         dict (audio, gameplay, ...) before saving, e.g.
         `store.save({**app.window_settings(), "sfx_volume": ...})`."""
-        return {"window_mode": self._window_mode, "window_size": list(self.resolution)}
+        # The player's own pick, even while it doesn't fit this screen and
+        # windowed_physical_size() uses the automatic size instead: saving the
+        # fallback would lose the size they chose for a bigger screen.
+        size = self._resolution_override or self.auto_windowed_physical_size()
+        return {"window_mode": self._window_mode, "window_size": list(size)}
 
     def reset_window_settings(self) -> None:
         """Restores window mode/resolution to the defaults (exclusive
