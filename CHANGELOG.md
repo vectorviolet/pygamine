@@ -15,6 +15,15 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-10
+
+Major version: it removes public names (see Removed); since 1.0.0, breaking changes bump the MAJOR version.
+Also window-size fixes and slider drawing fixes. The Hunted and Logic Games pass their full suites and mypy against
+this release. Chokepoint (6 tests) and Highrise (5 tests) fail only in their test setup: its `set_mode((1, 1))`
+makes the screen size read as about 1x1, so since #113 every saved or picked window size counts as too big for it
+(and an unpicked size is no longer saved). Their bump PRs fake a real screen size in those tests, along with the
+renames below. The games themselves are unaffected.
+
 ### Removed
 
 Each removal is a breaking change for code that used the name; the games switch in the PR that bumps them.
