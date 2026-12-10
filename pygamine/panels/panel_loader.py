@@ -281,10 +281,10 @@ class PanelLoader:
         for tab, panel_def in (data.get("panels", {}) or {}).items():
             self._load_panel(tab, panel_def, groups)
 
-    @staticmethod
-    def _preprocess(data: dict) -> None:
+    def _preprocess(self, data: dict) -> None:  # noqa: PLR6301 (a hook: subclasses use self)
         """Transforms the parsed YAML in place before panels are loaded: expands
-        layout groups and resolves `extends:` templates."""
+        layout groups and resolves `extends:` templates. Subclasses override it
+        (calling super() first) to adjust the data further."""
         templates = data.pop("object_templates", {}) or {}
         for template_name, template in templates.items():
             require_mapping(f"Template '{template_name}'", template)
