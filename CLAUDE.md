@@ -13,10 +13,11 @@ as a git submodule at `src/pygamine`.
 - **Highrise** (`vectorviolet/highrise`)
 - **The Hunted** (`vectorviolet/the-hunted`)
 - **Logic Games** (`vectorviolet/logic-games`)
+- **Standoff** (`vectorviolet/standoff`)
 
-**Every other game stays where it is.** Standoff and Artificial Chaos are frozen
-at the **`v0.24.0`** tag (the freeze point); Terraria is not bumped either. Don't
-move their submodules.
+**Every other game stays where it is.** Artificial Chaos is frozen at the
+**`v0.24.0`** tag (the freeze point); Terraria is not bumped either. Don't move their
+submodules.
 
 So a new pygamine release is bumped into the active projects only. "Bump the others" or
 "bump all games" is no longer a step after a release.
