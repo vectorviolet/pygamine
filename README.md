@@ -117,6 +117,7 @@ matching dependency entry.
 | `ui_widgets.input_box` | `InputBox` |
 | `ui_widgets.mouse_interactive` | `MouseInteractive` — hover and click tracking mixin |
 | `ui_widgets.anchorable` | `Anchorable`, `resolve_size`, `ANCHORS` — position a widget against its parent's anchor |
+| `ui_widgets.odometer` | `Odometer` — rolling-digit number display (only the changed digits roll; color, draw offset, plate clipping) |
 | `ui_widgets.tooltip` | `Tooltip`, `TooltipManager` — hover tooltip with key prompt |
 
 ### Utilities

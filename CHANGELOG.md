@@ -17,6 +17,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Added
 
+- `Odometer` (`pygamine.ui_widgets.odometer`, also `from pygamine import Odometer`): a rolling-digit number display, shared by Highrise (cash) and Chokepoint (money). Only the characters that change roll, in the direction of the change; it is clipped to the plate, scaled down when too wide, and takes `set_color` and a draw `offset` (a sliding HUD). Time is passed in, so it needs no real waiting.
 - `TextObject(hover_color=...)`, `TextObject.set_hover_color` and the panels.yaml `text` option `hover_color`:
   the text color while the parent button shows its hover face (mouse over it or keyboard focus). The default is
   no hover color: nothing changes for existing labels.
