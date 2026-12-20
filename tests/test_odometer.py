@@ -425,3 +425,39 @@ def test_the_odometer_is_part_of_the_public_api():
     import pygamine
 
     assert pygamine.Odometer is Odometer
+
+
+@pytest.mark.parametrize("digits", range(9, 41, 3))
+def test_a_scaled_text_ends_exactly_at_the_left_limit(
+    odometer, widget, monkeypatch, digits
+):
+    # Rounding every cell's width separately would add up to half a pixel per character and
+    # push the leading digit left of the limit.
+    odometer.bind(
+        widget.rect, widget.font, widget.color, pygame.Rect(0, 0, 400, 100), 200
+    )
+    odometer.snap("7" * digits)
+
+    cells = drawn_cells(odometer, monkeypatch, 0)
+
+    assert len(cells) == digits
+    assert cells[0][1].right == widget.rect.right
+    assert cells[-1][1].left == 200
+    for (_, cell), (_, next_cell) in zip(cells, cells[1:]):
+        assert next_cell.right == cell.left  # no gaps and no overlaps
+
+
+def test_the_glyph_cache_stays_bounded_while_the_fit_changes(odometer, widget):
+    odometer.bind(
+        widget.rect, widget.font, widget.color, pygame.Rect(0, 0, 400, 100), 200
+    )
+    surface = pygame.Surface((400, 100), pygame.SRCALPHA)
+    sizes = set()
+
+    for digits in range(9, 60):
+        odometer.snap("7" * digits)
+        odometer.draw(surface, 0)
+        sizes.add(round(odometer._fit * 1000))
+        assert len(odometer._glyphs) <= 1  # only "7" at the current fit
+
+    assert len(sizes) > 10  # the fit really did change many times

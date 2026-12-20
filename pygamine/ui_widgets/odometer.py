@@ -55,6 +55,7 @@ class Odometer:
         self._slots: list[_Slot] = []  # rightmost first
         self._glyphs: dict[tuple[str, int], pygame.Surface] = {}
         self._fit = 1.0
+        self._fit_key = 1000  # round(_fit * 1000): the fit the cached glyphs belong to
 
     def bind(
         self,
@@ -147,7 +148,7 @@ class Odometer:
     def _glyph(self, char: str) -> pygame.Surface:
         """The glyph of `char`, scaled by the current fit."""
         assert self._font is not None, "bind() first"
-        key = (char, round(self._fit * 1000))
+        key = (char, self._fit_key)
         if key not in self._glyphs:
             glyph = self._font.render(char, True, self._color)
             if self._fit < 1 and glyph.get_width() > 0:
@@ -183,7 +184,11 @@ class Odometer:
         self._slots = [
             s for s in self._slots if s.to_char or self._progress(s, now_ms) < 1
         ]
-        self._fit = self._fit_for()
+        fit = self._fit_for()
+        if round(fit * 1000) != self._fit_key:
+            self._glyphs.clear()  # glyphs of an old fit are never needed again
+        self._fit = fit
+        self._fit_key = round(fit * 1000)
         area = self._area.move(offset)
         limit = self._bounds.move(offset).clip(
             pygame.Rect(
@@ -193,19 +198,19 @@ class Odometer:
                 self._bounds.height,
             )
         )
-        x = area.right
+        # x stays a float and only the cell edges are rounded, so rounding errors can't add up
+        # along the text (a scaled-down text must still end at the left limit).
+        x = float(area.right)
         previous_clip = surface.get_clip()
         for slot in self._slots:
             t = _ease_out(self._progress(slot, now_ms))
-            width = round(
-                (
-                    self._natural_width(slot.from_char) * (1 - t)
-                    + self._natural_width(slot.to_char) * t
-                )
-                * self._fit
-            )
+            width = (
+                self._natural_width(slot.from_char) * (1 - t)
+                + self._natural_width(slot.to_char) * t
+            ) * self._fit
+            right = round(x)
             x -= width
-            cell = pygame.Rect(x, area.top, width, area.height)
+            cell = pygame.Rect(round(x), area.top, right - round(x), area.height)
             surface.set_clip(cell.clip(limit))
             self._draw_slot(surface, slot, cell, t)
         surface.set_clip(previous_clip)
