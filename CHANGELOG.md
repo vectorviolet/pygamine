@@ -22,6 +22,12 @@ change. Anything before `e5c1fa6` (the commit that first introduced
   no hover color: nothing changes for existing labels.
 - `StateObject.highlighted` and `HoverableStateObject.hovered`: public read-only flags for what the button's
   hover face is drawn for.
+- The store tool supports an Android channel (#124): `CHANNEL_PLATFORMS` maps the butler channel `android` to the
+  platform `Android`, and the butler channels, the itch.io game and the `github_release_files` check are now read
+  from every workflow of the same repo that the release workflow calls (`uses: ./.github/workflows/x.yml`, followed
+  to any depth), not only from `StoreConfig.release_workflow`. A called file that doesn't exist is reported as a
+  problem. A game with one workflow is unchanged. The drift check needs no change: it already shows `Android` as is.
+  `release_channels` takes the repo root as a second argument.
 
 ## [2.0.0] — 2026-12-10
 
