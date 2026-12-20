@@ -340,6 +340,26 @@ def test_text_factory_builds_a_text_object_with_given_params(assets, parent):
     assert label.rect.anchor == "center"
 
 
+def test_text_factory_parses_hover_color_in_every_color_format(assets, parent):
+    factory = make_text_factory(assets)
+    base = {"position": (0, 0), "text": "x"}
+
+    assert factory({**base, "hover_color": [1, 2, 3]}, parent).hover_color == (1, 2, 3)
+    assert factory({**base, "hover_color": "#1e1d3b"}, parent).hover_color == (
+        30,
+        29,
+        59,
+        255,
+    )
+    assert factory({**base, "hover_color": "red"}, parent).hover_color == (
+        255,
+        0,
+        0,
+        255,
+    )
+    assert factory(base, parent).hover_color is None
+
+
 def test_text_factory_defaults_text_to_empty_string(assets, parent):
     factory = make_text_factory(assets)
     cfg = {"position": (0, 0)}

@@ -15,6 +15,14 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+### Added
+
+- `TextObject(hover_color=...)`, `TextObject.set_hover_color` and the panels.yaml `text` option `hover_color`:
+  the text color while the parent button shows its hover face (mouse over it or keyboard focus). The default is
+  no hover color: nothing changes for existing labels.
+- `StateObject.highlighted` and `HoverableStateObject.hovered`: public read-only flags for what the button's
+  hover face is drawn for.
+
 ## [2.0.0] — 2026-12-10
 
 Major version: it removes public names (see Removed); since 1.0.0, breaking changes bump the MAJOR version.

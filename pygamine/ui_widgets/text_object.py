@@ -28,6 +28,13 @@ class TextObject(GameObject, Anchorable):
     key's `{placeholders}` and persists across language switches (change it
     with `set_params`). Calling `set_text` on the default state replaces the
     key with a literal. Call `on_removed()` when the label is dropped.
+
+    With `hover_color=...` the text switches to that color while the parent
+    shows its hover face (a StateObject's `highlighted`: the mouse over a
+    HoverableStateObject, or keyboard focus) and back to `color` otherwise.
+    `set_color` and `set_hover_color` set the two colors; `color` stays the
+    normal one. Without `hover_color` the label never looks at its parent for
+    color.
     """
 
     def __init__(
@@ -44,6 +51,7 @@ class TextObject(GameObject, Anchorable):
         text_key: str | None = None,
         text_params: dict | None = None,
         localization: Localization | None = None,
+        hover_color=None,
     ) -> None:
         GameObject.__init__(self)
 
@@ -52,6 +60,8 @@ class TextObject(GameObject, Anchorable):
         self._position_spec = position
         self.font = font
         self.color = self._parse_color(color)
+        self.hover_color = self._parse_color(hover_color)
+        self._highlighted = False
         self.background_color = self._parse_color(background_color)
         self.padding = self._parse_padding(padding)
 
@@ -112,8 +122,26 @@ class TextObject(GameObject, Anchorable):
         new_color = self._parse_color(color)
         if new_color == self.color:
             return
+        shown_before = self._shown_color
         self.color = new_color
-        self._reflow()
+        if self._shown_color != shown_before:
+            self._reflow()
+
+    def set_hover_color(self, color) -> None:
+        """Sets the color shown on the parent's hover face; None removes it."""
+        new_color = self._parse_color(color)
+        if new_color == self.hover_color:
+            return
+        shown_before = self._shown_color
+        self.hover_color = new_color
+        if self._shown_color != shown_before:
+            self._reflow()
+
+    @property
+    def _shown_color(self) -> tuple[int, ...]:
+        if self._highlighted and self.hover_color is not None:
+            return self.hover_color
+        return self.color
 
     def set_state(self, state: str | None) -> None:
         if state == self.state:
@@ -126,6 +154,7 @@ class TextObject(GameObject, Anchorable):
 
     def update(self) -> None:
         super().update()
+        self._sync_highlight()
         if len(self.states) <= 1 or self.rect.parent is None:
             return
         parent_obj = getattr(self.rect.parent, "game_object", None)
@@ -134,6 +163,15 @@ class TextObject(GameObject, Anchorable):
         resolved = self._resolve_state_from(parent_obj)
         if resolved != self.state:
             self.set_state(resolved)
+
+    def _sync_highlight(self) -> None:
+        if self.hover_color is None:
+            return
+        parent_obj = getattr(self.rect.parent, "game_object", None)
+        highlighted = bool(getattr(parent_obj, "highlighted", False))
+        if highlighted != self._highlighted:
+            self._highlighted = highlighted
+            self._reflow()
 
     def _resolve_state_from(self, parent) -> str | None:
         parent_state = getattr(parent, "state", None) or getattr(parent, "_state", None)
@@ -147,7 +185,7 @@ class TextObject(GameObject, Anchorable):
 
     def _reflow(self) -> None:
         assert self.font is not None, "TextObject requires a font to render"
-        text_surface = self.font.render(self.text, True, self.color)
+        text_surface = self.font.render(self.text, True, self._shown_color)
         top, right, bottom, left = self.padding
 
         if self.background_color is None and self.padding == (0, 0, 0, 0):
