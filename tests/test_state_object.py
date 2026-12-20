@@ -385,3 +385,25 @@ def test_unrelated_event_type_does_not_change_hover_state(parent, images):
     )
     obj.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_a), (5, 5))
     assert obj._hovered is False
+
+
+# ── hovered / highlighted ────────────────────────────────────────────────
+
+
+def test_highlighted_follows_focus_on_a_plain_state_object():
+    obj = StateObject(size=(20, 20))
+    assert obj.highlighted is False
+    obj.focused = True
+    assert obj.highlighted is True
+
+
+def test_hoverable_hovered_and_highlighted_track_mouse_and_focus(images):
+    obj = HoverableStateObject(pos=(0, 0), size=(20, 20), image_path=images["base"])
+    assert (obj.hovered, obj.highlighted) == (False, False)
+
+    obj.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(5, 5)), (5, 5))
+    assert (obj.hovered, obj.highlighted) == (True, True)
+
+    obj.clear_hover()
+    obj.focused = True
+    assert (obj.hovered, obj.highlighted) == (False, True)

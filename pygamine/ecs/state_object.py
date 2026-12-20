@@ -92,6 +92,12 @@ class StateObject(Anchorable, MouseInteractive, GameObject):
             self._renderer.set_image(self._active_surface)
 
     @property
+    def highlighted(self) -> bool:
+        """True while the object shows its hover face: keyboard-focused here;
+        HoverableStateObject also counts the mouse over it."""
+        return self._focused
+
+    @property
     def _active_surface(self) -> pygame.Surface:
         return self.images[self._state]
 
@@ -130,6 +136,15 @@ class HoverableStateObject(StateObject):
             self._hover_images[state] = load_image(
                 hover_image_path, self._size, self._nine_slice
             )
+
+    @property
+    def hovered(self) -> bool:
+        """True while the mouse is over the object (keyboard focus not counted)."""
+        return self._hovered
+
+    @property
+    def highlighted(self) -> bool:
+        return self._hovered or self._focused
 
     @property
     def _active_surface(self) -> pygame.Surface:

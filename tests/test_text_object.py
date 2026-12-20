@@ -339,3 +339,105 @@ def test_background_color_and_padding_produce_a_larger_filled_surface(font):
         0,
         255,
     )  # padding area shows the background fill
+
+
+# ── hover_color: follows the parent button's hover face ─────────────────
+
+
+def _ink(label: TextObject) -> tuple[int, int, int]:
+    """The color of the opaque text pixels in the label's rendered image."""
+    image = _renderer(label).image
+    assert image is not None
+    colors = {
+        tuple(image.get_at((x, y)))[:3]
+        for x in range(image.get_width())
+        for y in range(image.get_height())
+        if image.get_at((x, y)).a == 255
+    }
+    assert len(colors) == 1
+    return colors.pop()
+
+
+def _button_with_label(font, **label_kwargs):
+    from pygamine.ecs.state_object import HoverableStateObject
+
+    button = HoverableStateObject(size=(60, 30), pos=(0, 0))
+    button.add_surface(None, pygame.Surface((60, 30)))
+    button.set_state(None)
+    label = TextObject(
+        button.rect, (0, 0), "Go", font, color=(255, 0, 0), **label_kwargs
+    )
+    return button, label
+
+
+def _motion(button, pos) -> None:
+    event = pygame.event.Event(pygame.MOUSEMOTION, pos=pos)
+    button.handle_event(event, pos)
+
+
+def test_hover_color_applies_while_the_mouse_is_over_the_button(font):
+    button, label = _button_with_label(font, hover_color=(0, 0, 255))
+    assert _ink(label) == (255, 0, 0)
+
+    _motion(button, (5, 5))
+    label.update()
+    assert _ink(label) == (0, 0, 255)
+
+    _motion(button, (500, 500))
+    label.update()
+    assert _ink(label) == (255, 0, 0)
+
+
+def test_hover_color_applies_while_the_button_has_keyboard_focus(font):
+    button, label = _button_with_label(font, hover_color=(0, 0, 255))
+
+    button.focused = True
+    label.update()
+    assert _ink(label) == (0, 0, 255)
+
+    button.focused = False
+    label.update()
+    assert _ink(label) == (255, 0, 0)
+
+
+def test_set_color_while_hovered_keeps_hover_color_and_sets_the_normal_one(font):
+    button, label = _button_with_label(font, hover_color=(0, 0, 255))
+    button.focused = True
+    label.update()
+
+    label.set_color((0, 255, 0))
+    assert label.color == (0, 255, 0)
+    assert _ink(label) == (0, 0, 255)
+
+    button.focused = False
+    label.update()
+    assert _ink(label) == (0, 255, 0)
+
+
+def test_set_hover_color_updates_a_hovered_label_and_none_removes_it(font):
+    button, label = _button_with_label(font, hover_color=(0, 0, 255))
+    button.focused = True
+    label.update()
+
+    label.set_hover_color((0, 255, 255))
+    assert _ink(label) == (0, 255, 255)
+
+    label.set_hover_color(None)
+    assert _ink(label) == (255, 0, 0)
+
+
+def test_without_hover_color_the_color_never_changes(font):
+    button, label = _button_with_label(font)
+    image = _renderer(label).image
+
+    button.focused = True
+    label.update()
+
+    assert _renderer(label).image is image
+    assert _ink(label) == (255, 0, 0)
+
+
+def test_hover_color_accepts_color_names_and_needs_no_parent(font):
+    label = TextObject(None, (0, 0), "Go", font, hover_color="blue")
+    assert label.hover_color == (0, 0, 255, 255)
+    label.update()  # no parent: must not raise

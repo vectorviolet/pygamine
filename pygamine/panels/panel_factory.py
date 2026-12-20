@@ -169,6 +169,14 @@ def make_scrolling_panel_factory(
 
 
 def make_text_factory(assets: AssetResolver) -> Callable[[dict, Transform], TextObject]:
+    """The panels.yaml `type: text` object.
+
+    Options: `position` (required), `text`, `text_key`, `text_params`, `states`,
+    `font`, `color`, `background_color`, `padding`, `anchor`, and `hover_color`:
+    the text color while the parent button shows its hover face (mouse over it or
+    keyboard focus). Colors are `[r, g, b]` lists or color names / `#rrggbb`.
+    """
+
     def make_text_object(cfg: dict, parent: Transform) -> TextObject:
         return TextObject(
             parent,
@@ -182,6 +190,7 @@ def make_text_factory(assets: AssetResolver) -> Callable[[dict, Transform], Text
             states=cfg.get("states"),
             text_key=cfg.get("text_key"),
             text_params=cfg.get("text_params"),
+            hover_color=cfg.get("hover_color"),
         )
 
     return make_text_object
