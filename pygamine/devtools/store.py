@@ -16,7 +16,8 @@ itch.io has no API for editing a game page, so the owner pastes the output by ha
 
 The tool also cross-checks the facts the repo already knows and fails with a message
 per mismatch: the version (pyproject.toml, and the latest git tag when tags are
-present), the release workflow's butler channels and itch.io game, the languages
+present), the release workflow's butler channels and itch.io game (also from the workflows it
+calls with `uses: ./.github/workflows/x.yml`), the languages
 (config/lang/, or the list the config names), and that every listed file exists. It is
 game-agnostic: the game's values live only in store.yaml (and in the repo conventions
 `StoreConfig` names: pyproject.toml, release.yml, config/lang/). The game's
@@ -46,6 +47,7 @@ CHANNEL_PLATFORMS = {
     "linux": "Linux",
     "osx": "macOS",
     "html5": "Web",
+    "android": "Android",
 }
 REQUIRED_KEYS = (
     "title",
@@ -165,20 +167,52 @@ def version_key(version: str) -> tuple[int, ...]:
 
 
 def release_channels(
-    workflow: Path,
+    workflow: Path, root: Path
 ) -> tuple[set[str], set[tuple[str, str]], str]:
-    """The butler channels, the (ITCH_USER, ITCH_GAME) pairs and the whole text of release.yml."""
-    text = workflow.read_text(encoding="utf-8")
-    data = yaml.safe_load(text)
+    """The butler channels, the (ITCH_USER, ITCH_GAME) pairs and the whole text of the
+    release workflow and every workflow it calls.
+
+    A job with `uses: ./.github/workflows/x.yml` calls a workflow of the same repo (found
+    under `root`, followed to any depth); a game may keep its Android or deploy job there.
+    Calls to other repos' workflows or actions are not followed. A called file that does
+    not exist, or is empty or not a mapping, raises `StoreError` (`validate` reports it
+    as a problem)."""
     channels: set[str] = set()
     games: set[tuple[str, str]] = set()
-    for job in data.get("jobs", {}).values():
-        for step in job.get("steps", []):
-            env = step.get("env") or {}
-            if "CHANNEL" in env:
-                channels.add(str(env["CHANNEL"]))
-                games.add((str(env.get("ITCH_USER")), str(env.get("ITCH_GAME"))))
-    return channels, games, text
+    texts: list[str] = []
+    seen: set[Path] = set()
+    pending = [workflow]
+    while pending:
+        path = pending.pop(0)
+        if path in seen:
+            continue
+        seen.add(path)
+        text, jobs = _load_workflow(path, root)
+        texts.append(text)
+        for job in jobs:
+            called = job.get("uses")
+            if isinstance(called, str) and called.startswith("./"):
+                pending.append(root / called)
+            for step in job.get("steps") or []:
+                env = step.get("env") or {}
+                if "CHANNEL" in env:
+                    channels.add(str(env["CHANNEL"]))
+                    games.add((str(env.get("ITCH_USER")), str(env.get("ITCH_GAME"))))
+    return channels, games, "\n".join(texts)
+
+
+def _load_workflow(path: Path, root: Path) -> tuple[str, list[dict[str, Any]]]:
+    """A workflow file's text and its jobs (a job with no body is left out). A missing,
+    empty or non-mapping file raises `StoreError` with its path."""
+    name = path.relative_to(root).as_posix()
+    if not path.is_file():
+        raise StoreError(f"{name}: workflow file not found")
+    text = path.read_text(encoding="utf-8")
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise StoreError(f"{name}: not a workflow (empty or not a mapping)")
+    jobs = data.get("jobs") or {}
+    return text, [job for job in jobs.values() if isinstance(job, dict)]
 
 
 def validate(store: dict[str, Any], config: StoreConfig) -> list[str]:
@@ -283,9 +317,12 @@ def _check_version(config: StoreConfig) -> list[str]:
 
 def _check_release_workflow(store: dict[str, Any], config: StoreConfig) -> list[str]:
     problems = []
-    channels, games, workflow_text = release_channels(
-        config.root / config.release_workflow
-    )
+    try:
+        channels, games, workflow_text = release_channels(
+            config.root / config.release_workflow, config.root
+        )
+    except StoreError as error:
+        return [str(error)]
     upload_channels = {u["channel"] for u in store["uploads"]}
     if upload_channels != channels:
         problems.append(

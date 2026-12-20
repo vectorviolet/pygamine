@@ -33,6 +33,9 @@ YAML), near-identical copies of their tests, and, in three of them, the weekly
   game: a saved copy of its live page and the assertions on what it says. pygamine runs the
   same classes on a sample game, so a change to the tools is checked before a game bumps.
   The module imports pytest, so only tests import it.
+- **Called workflows count.** The butler channels come from the release workflow and every
+  same-repo workflow it calls with `uses: ./.github/workflows/x.yml` (Standoff's `android.yml`),
+  so `StoreConfig` still names one file. `android` is a known channel (platform Android).
 - **The weekly check is a reusable workflow**, `.github/workflows/store-drift.yml`, with only
   `on: workflow_call`, so it never runs on pygamine's own pushes. A game keeps a few lines:
   the `schedule` trigger (a called workflow can't have its own), the permissions
