@@ -175,7 +175,8 @@ def release_channels(
     A job with `uses: ./.github/workflows/x.yml` calls a workflow of the same repo (found
     under `root`, followed to any depth); a game may keep its Android or deploy job there.
     Calls to other repos' workflows or actions are not followed. A called file that does
-    not exist raises `StoreError` (`validate` reports it as a problem)."""
+    not exist, or is empty or not a mapping, raises `StoreError` (`validate` reports it
+    as a problem)."""
     channels: set[str] = set()
     games: set[tuple[str, str]] = set()
     texts: list[str] = []
@@ -186,23 +187,32 @@ def release_channels(
         if path in seen:
             continue
         seen.add(path)
-        if not path.is_file():
-            raise StoreError(
-                f"{path.relative_to(root).as_posix()}: workflow file not found"
-            )
-        text = path.read_text(encoding="utf-8")
+        text, jobs = _load_workflow(path, root)
         texts.append(text)
-        data = yaml.safe_load(text)
-        for job in data.get("jobs", {}).values():
+        for job in jobs:
             called = job.get("uses")
             if isinstance(called, str) and called.startswith("./"):
                 pending.append(root / called)
-            for step in job.get("steps", []):
+            for step in job.get("steps") or []:
                 env = step.get("env") or {}
                 if "CHANNEL" in env:
                     channels.add(str(env["CHANNEL"]))
                     games.add((str(env.get("ITCH_USER")), str(env.get("ITCH_GAME"))))
     return channels, games, "\n".join(texts)
+
+
+def _load_workflow(path: Path, root: Path) -> tuple[str, list[dict[str, Any]]]:
+    """A workflow file's text and its jobs (a job with no body is left out). A missing,
+    empty or non-mapping file raises `StoreError` with its path."""
+    name = path.relative_to(root).as_posix()
+    if not path.is_file():
+        raise StoreError(f"{name}: workflow file not found")
+    text = path.read_text(encoding="utf-8")
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise StoreError(f"{name}: not a workflow (empty or not a mapping)")
+    jobs = data.get("jobs") or {}
+    return text, [job for job in jobs.values() if isinstance(job, dict)]
 
 
 def validate(store: dict[str, Any], config: StoreConfig) -> list[str]:

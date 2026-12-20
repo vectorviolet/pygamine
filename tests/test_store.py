@@ -463,3 +463,18 @@ def test_a_single_workflow_game_is_unchanged(game: StoreConfig) -> None:
     assert games == {("someone", "tiny")}
     assert text == RELEASE_YML
     assert store.validate(store.load_store(game), game) == []
+
+
+@pytest.mark.parametrize(
+    "called_text", ["", "# placeholder only\n", "jobs:\n", "jobs:\n  build:\n"]
+)
+def test_an_empty_called_workflow_is_a_problem_not_a_crash(
+    game: StoreConfig, called_text: str
+) -> None:
+    _with_android(game)
+    (game.root / ".github/workflows/android.yml").write_text(
+        called_text, encoding="utf-8"
+    )
+    problems = store.validate(store.load_store(game), game)
+    assert problems  # android.yml has no butler channel (or is not a workflow)
+    assert store.main(["check"], config=game) == 1
