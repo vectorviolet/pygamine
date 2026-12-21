@@ -108,6 +108,7 @@ if TYPE_CHECKING:
     )
     from pygamine.ui_widgets.text_object import TextObject as TextObject
     from pygamine.ui_widgets.slider import Slider as Slider
+    from pygamine.ui_widgets.odometer import Odometer as Odometer
     from pygamine.ui_widgets.scrolling_panel import ScrollingPanel as ScrollingPanel
     from pygamine.ui_widgets.input_box import InputBox as InputBox
     from pygamine.ui_widgets.menu_controller import MenuController as MenuController
@@ -228,6 +229,7 @@ _EXPORTS: dict[str, str] = {
     "make_scrolling_panel_factory": "pygamine.panels.panel_factory",
     "TextObject": "pygamine.ui_widgets.text_object",
     "Slider": "pygamine.ui_widgets.slider",
+    "Odometer": "pygamine.ui_widgets.odometer",
     "ScrollingPanel": "pygamine.ui_widgets.scrolling_panel",
     "InputBox": "pygamine.ui_widgets.input_box",
     "MenuController": "pygamine.ui_widgets.menu_controller",
