@@ -35,7 +35,7 @@ import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -55,7 +55,12 @@ _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 # Only files with this name are read or deleted: a source run's `logs/` folder
 # may hold other logs.
 _LOG_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})(?:_(\d+))?\.log$")
-_now = datetime.now  # tests replace it
+
+
+def _now() -> datetime:
+    # UTC, so the names stay in session order when the local clock is changed
+    # (daylight saving, time zones).
+    return datetime.now(UTC)
 
 
 @dataclass

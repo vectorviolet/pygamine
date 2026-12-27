@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 import threading
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pygame
@@ -21,6 +21,7 @@ from pygamine.app.application import Application
 from pygamine.app.notice import CRASH_NOTICE_NO_BUTTON_TEXT, CRASH_NOTICE_TEXT
 
 ROOT = Path(pygamine.__file__).resolve().parents[1]
+REAL_NOW = logs._now
 
 
 @pytest.fixture(autouse=True)
@@ -123,6 +124,34 @@ def test_two_sessions_in_the_same_second_get_their_own_files():
     second = logs.setup("mygame", "1")
     assert second.name == "2026-12-27_15-04-11_2.log"
     assert first.exists()
+
+
+def test_a_local_clock_set_back_keeps_the_session_order(monkeypatch):
+    utc = [datetime(2026, 10, 25, 0, 30, tzinfo=UTC)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is not None:
+                return utc[0].astimezone(tz)
+            # Local time: UTC+3 until 01:00 UTC, then UTC+2.
+            hours = 3 if utc[0].hour < 1 else 2
+            return (utc[0] + timedelta(hours=hours)).replace(tzinfo=None)
+
+    monkeypatch.setattr(logs, "datetime", Clock)
+    monkeypatch.setattr(logs, "_now", REAL_NOW)
+    first = logs.setup("mygame", "1")  # local 03:30
+    logs.end_session()
+    logs._reset()
+    utc[0] = datetime(2026, 10, 25, 1, 0, tzinfo=UTC)  # local 03:00
+    second = logs.setup("mygame", "1")
+
+    assert second.name > first.name
+    assert logs.previous_session_crashed() is False
+    logs._reset()
+    utc[0] += timedelta(minutes=1)
+    logs.setup("mygame", "1")
+    assert logs.previous_session_crashed() is True  # the second one, not the first
 
 
 def test_rotation_keeps_the_newest_ten_and_leaves_other_files(tmp_path):

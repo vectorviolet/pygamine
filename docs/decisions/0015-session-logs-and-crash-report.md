@@ -14,7 +14,8 @@ behind. Games call `logging.exception(...)`, but nothing configures a handler.
   game calls it, and `Application` behaves as before without it.
 - **Folder:** `packaged_data_dir(game, "logs")`, or `logs/` in the current folder from source.
   On the web there are no files, only the browser console.
-- **Files:** one per session, named after the start time, the newest 10 kept. Only files with
+- **Files:** one per session, named after the start time in UTC (a local clock set back would
+  put a newer session before an older one), the newest 10 kept. Only files with
   that name pattern are read or deleted, since a source run's `logs/` may hold other files. A
   second session in the same second gets a `_2` suffix.
 - **Handlers:** the root logger gets the file at INFO and up (its level is lowered to INFO if

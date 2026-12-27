@@ -256,7 +256,8 @@ logs.setup("mygame", "1.2.0")
 ```
 
 - The root `logging` logger writes INFO and up to one file per session, so a game just uses
-  `logging.getLogger(__name__)`. The newest 10 files are kept: in
+  `logging.getLogger(__name__)`. The files are named after the start time in UTC. The newest 10
+  are kept: in
   `packaged_data_dir("mygame", "logs")` in a packaged build (on Windows
   `%APPDATA%\VectorViolet\mygame\logs`), in `logs/` in the current folder from source (add it
   to `.gitignore`). On the web it all goes to the browser console.
