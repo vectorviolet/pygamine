@@ -28,7 +28,7 @@ behind. Games call `logging.exception(...)`, but nothing configures a handler.
   `KeyboardInterrupt` counts as a normal end. `faulthandler` writes native crashes to the file.
 - **Next start:** `Application` writes "session ended normally" after `exit()` or when its loop
   returns. If the previous log lacks that line, it shows the `notice.last_session_crashed`
-  notice. A box that could not be shown, or a native crash, is still reported this way.
+  notice, or `notice.last_session_crashed_no_button` where the folder can't be opened. A box that could not be shown, or a native crash, is still reported this way.
 - **Android:** files are written like from source (the current folder is the app's own
   storage); there is no button to open them.
 

@@ -28,6 +28,8 @@ from pygamine.app.mode_label import ModeLabel
 from pygamine.app.version_label import VersionLabel
 from pygamine.app.notice import (
     CRASH_NOTICE_KEY,
+    CRASH_NOTICE_NO_BUTTON_KEY,
+    CRASH_NOTICE_NO_BUTTON_TEXT,
     CRASH_NOTICE_TEXT,
     PRIVATE_WINDOW_KEY,
     PRIVATE_WINDOW_TEXT,
@@ -540,7 +542,13 @@ class Application:
         self._is_running = True
         # After the splash, so the notice's time isn't spent behind it.
         if logs.previous_session_crashed():
+            self._show_crash_notice()
+
+    def _show_crash_notice(self) -> None:
+        if logs.can_open_logs_folder():
             self.notice.show(CRASH_NOTICE_KEY, CRASH_NOTICE_TEXT)
+        else:
+            self.notice.show(CRASH_NOTICE_NO_BUTTON_KEY, CRASH_NOTICE_NO_BUTTON_TEXT)
 
     def run(self) -> None:
         self._start()

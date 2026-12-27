@@ -264,7 +264,8 @@ logs.setup("mygame", "1.2.0")
   system message box with "Open logs folder" and "Close"; a crash on another thread is only
   logged. `faulthandler` writes native crashes there too.
 - After a session that did not end normally, `Application` shows a notice on the next start.
-  Translate it under the `notice.last_session_crashed` key.
+  Translate it under the `notice.last_session_crashed` key, and the one without the
+  "Settings > Logs" part (Android) under `notice.last_session_crashed_no_button`.
 - A game that quits without `Application.exit()` or leaving the main loop calls
   `logs.end_session()` first.
 - For a "Logs" button in Settings: show it when `logs.can_open_logs_folder()` (False on the web

@@ -188,6 +188,7 @@ def test_text_keys_list_the_engine_keys():
     assert Notice.TEXT_KEYS == (
         "notice.private_window",
         "notice.last_session_crashed",
+        "notice.last_session_crashed_no_button",
     )
 
 

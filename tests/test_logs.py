@@ -18,7 +18,7 @@ import pytest
 import pygamine
 from pygamine.app import logs
 from pygamine.app.application import Application
-from pygamine.app.notice import CRASH_NOTICE_TEXT
+from pygamine.app.notice import CRASH_NOTICE_NO_BUTTON_TEXT, CRASH_NOTICE_TEXT
 
 ROOT = Path(pygamine.__file__).resolve().parents[1]
 
@@ -240,6 +240,15 @@ def test_the_next_start_shows_the_notice_after_a_crash(tmp_path):
     app = _OneFrame()
     app.run()
     assert app.notice.text == CRASH_NOTICE_TEXT
+
+
+def test_the_notice_names_no_button_where_there_is_none(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANDROID_ARGUMENT", "/data/app")
+    _old_log(tmp_path / "logs", "2026-01-01_10-00-00.log", ended=False)
+    logs.setup("mygame", "1")
+    app = _OneFrame()
+    app.run()
+    assert app.notice.text == CRASH_NOTICE_NO_BUTTON_TEXT
 
 
 def test_no_notice_after_a_clean_session(tmp_path):

@@ -176,7 +176,8 @@ Every file has one home, so no copy goes stale:
       touch real saves.
 - [ ] The game calls `pygamine.app.logs.setup(...)` at startup and has a Logs button in Settings
       (`logs.open_logs_folder()`, shown when `logs.can_open_logs_folder()`). `logs/` is in
-      `.gitignore`, and `notice.last_session_crashed` is translated.
+      `.gitignore`, and `notice.last_session_crashed` and `notice.last_session_crashed_no_button`
+      are translated.
 
 ### Optional (larger games)
 

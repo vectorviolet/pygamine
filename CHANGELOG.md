@@ -23,7 +23,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
   thread (with a message box for the main thread), and writes native crashes with `faulthandler`. Also `log_path`, `logs_folder`,
   `open_logs_folder`, `can_open_logs_folder`, `previous_session_crashed` and `end_session`.
 - After a session that did not end normally, `Application` shows the `notice.last_session_crashed` notice on the next
-  start. It writes the end line in `exit()` and when the loop of `run()`/`run_async()` returns, and logs the window
+  start (`notice.last_session_crashed_no_button`, without "Settings > Logs", where the folder can't be opened). It writes the end line in `exit()` and when the loop of `run()`/`run_async()` returns, and logs the window
   and screen size when the loop starts. Without `logs.setup()` no file is written and no notice shows.
 - `Odometer` (`pygamine.ui_widgets.odometer`, also `from pygamine import Odometer`): a rolling-digit number display, shared by Highrise (cash) and Chokepoint (money). Only the characters that change roll, in the direction of the change; it is clipped to the plate, scaled down when too wide, and takes `set_color` and a draw `offset` (a sliding HUD). Time is passed in, so it needs no real waiting.
 - `TextObject(hover_color=...)`, `TextObject.set_hover_color` and the panels.yaml `text` option `hover_color`:
@@ -40,7 +40,7 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Changed
 
-- `Notice.TEXT_KEYS` also lists `notice.last_session_crashed`. A game whose tests require a translation of every
+- `Notice.TEXT_KEYS` also lists `notice.last_session_crashed` and `notice.last_session_crashed_no_button`. A game whose tests require a translation of every
   engine key adds it in the bump PR.
 
 ## [2.0.0] — 2026-12-10
