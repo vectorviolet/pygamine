@@ -16,6 +16,7 @@ from pygamine.app.display import (
     center_window,
     fit_rect as fit_rect,
 )
+from pygamine.app import logs
 from pygamine.app.debug import Debug, DebugObject, DebugPanel, FrameStats
 from pygamine.app.pacing import FramePacer, validate_fps_limit
 from pygamine.app.mouse import Mouse
@@ -26,6 +27,10 @@ from pygamine.panels.panel_manager import PanelManager
 from pygamine.app.mode_label import ModeLabel
 from pygamine.app.version_label import VersionLabel
 from pygamine.app.notice import (
+    CRASH_NOTICE_KEY,
+    CRASH_NOTICE_NO_BUTTON_KEY,
+    CRASH_NOTICE_NO_BUTTON_TEXT,
+    CRASH_NOTICE_TEXT,
     PRIVATE_WINDOW_KEY,
     PRIVATE_WINDOW_TEXT,
     BottomSlot,
@@ -525,14 +530,32 @@ class Application:
 
     def _start(self) -> None:
         """Setup shared by `run()` and `run_async()`."""
+        # For the session log, whose header is usually written before there
+        # is a window.
+        logger.info(
+            "Window: %s %dx%d, screen %dx%d",
+            self.window_mode,
+            *self.display_surface.get_size(),
+            *self.fullscreen_size,
+        )
         self.show_splash()
         self._is_running = True
+        # After the splash, so the notice's time isn't spent behind it.
+        if logs.previous_session_crashed():
+            self._show_crash_notice()
+
+    def _show_crash_notice(self) -> None:
+        if logs.can_open_logs_folder():
+            self.notice.show(CRASH_NOTICE_KEY, CRASH_NOTICE_TEXT)
+        else:
+            self.notice.show(CRASH_NOTICE_NO_BUTTON_KEY, CRASH_NOTICE_NO_BUTTON_TEXT)
 
     def run(self) -> None:
         self._start()
 
         while self._is_running:
             self._frame()
+        logs.end_session()
 
     async def run_async(self) -> None:
         """Same loop as `run()`, but yields to the asyncio event loop after
@@ -543,6 +566,7 @@ class Application:
         while self._is_running:
             self._frame()
             await asyncio.sleep(0)
+        logs.end_session()
 
     def _frame(self) -> None:
         """One iteration of the main loop, shared by `run()` and `run_async()`."""
@@ -724,4 +748,5 @@ class Application:
     def exit(self) -> None:
         self._is_running = False
         pygame.quit()
+        logs.end_session()  # after quit(): a native crash in it is still a crash
         sys.exit()

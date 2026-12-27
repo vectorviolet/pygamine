@@ -17,6 +17,15 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ### Added
 
+- Session log files and a crash report (#131, ADR 0015): `pygamine.app.logs` (also `from pygamine import logs`).
+  `setup(game, version)` sends the root logger (INFO and up) to one file per session (the newest 10 are kept; `logs/`
+  from source, the user data folder when packaged, the browser console on the web), logs uncaught exceptions on any
+  thread (with a message box for the main thread), and writes native crashes with `faulthandler`. Also `log_path`, `logs_folder`,
+  `open_logs_folder`, `can_open_logs_folder`, `previous_session_crashed`, `end_session` and `run_guarded` (runs the
+  entry point so a windowed PyInstaller build shows one crash dialog).
+- After a session that did not end normally, `Application` shows the `notice.last_session_crashed` notice on the next
+  start (`notice.last_session_crashed_no_button`, without "Settings > Logs", where the folder can't be opened). It writes the end line in `exit()` and when the loop of `run()`/`run_async()` returns, and logs the window
+  and screen size when the loop starts. Without `logs.setup()` no file is written and no notice shows.
 - `Odometer` (`pygamine.ui_widgets.odometer`, also `from pygamine import Odometer`): a rolling-digit number display, shared by Highrise (cash) and Chokepoint (money). Only the characters that change roll, in the direction of the change; it is clipped to the plate, scaled down when too wide, and takes `set_color` and a draw `offset` (a sliding HUD). Time is passed in, so it needs no real waiting.
 - `TextObject(hover_color=...)`, `TextObject.set_hover_color` and the panels.yaml `text` option `hover_color`:
   the text color while the parent button shows its hover face (mouse over it or keyboard focus). The default is
@@ -29,6 +38,11 @@ change. Anything before `e5c1fa6` (the commit that first introduced
   to any depth), not only from `StoreConfig.release_workflow`. A called file that doesn't exist is reported as a
   problem. A game with one workflow is unchanged. The drift check needs no change: it already shows `Android` as is.
   `release_channels` takes the repo root as a second argument.
+
+### Changed
+
+- `Notice.TEXT_KEYS` also lists `notice.last_session_crashed` and `notice.last_session_crashed_no_button`. A game whose tests require a translation of every
+  engine key adds it in the bump PR.
 
 ## [2.0.0] — 2026-12-10
 
