@@ -15,8 +15,8 @@ browser console.
 An uncaught exception writes its traceback to the log. On the main thread it
 also opens a system message box; a crash on another thread is only logged.
 `faulthandler` writes native crashes to the same file. `Application` logs the end of a session that ends normally; when the
-previous session's log has no such line, it shows a notice on the next start
-(`previous_session_crashed()`). The logs stay on the player's computer and can
+previous session's log has no such line, and the process that wrote it is
+gone, it shows a notice on the next start (`previous_session_crashed()`). The logs stay on the player's computer and can
 contain player names and server addresses.
 
 Nothing here raises for a disk, console or message box problem: without a
@@ -140,13 +140,45 @@ def _session_files(folder: Path) -> list[Path]:
     return sorted(found, key=_sort_key)
 
 
-def _ended_normally(path: Path) -> bool:
+def _process_running(pid: int) -> bool:
+    if sys.platform == "win32":
+        # Not os.kill(pid, 0): on Windows signal 0 is Ctrl+C.
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # query limited info
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: it exists
+        code = wintypes.DWORD()
+        ok = kernel32.GetExitCodeProcess(wintypes.HANDLE(handle), ctypes.byref(code))
+        kernel32.CloseHandle(wintypes.HANDLE(handle))
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def _crashed(path: Path) -> bool:
+    """Whether the session that wrote `path` ended without saying so."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return True  # unreadable: don't report a crash nobody can look up
-    end = f" INFO {__name__}: {CLEAN_EXIT_LINE}"
-    return any(line.endswith(end) for line in text.splitlines())
+        return False  # unreadable: don't report a crash nobody can look up
+    mark = f" INFO {__name__}: "
+    if any(line.endswith(mark + CLEAN_EXIT_LINE) for line in lines):
+        return False
+    for line in lines:
+        pid = line.partition(f"{mark}PID ")[2]
+        if pid.isdecimal():
+            # Our own number was reused from a session that is gone.
+            return int(pid) == os.getpid() or not _process_running(int(pid))
+    return True
 
 
 def _create_file(folder: Path) -> Path:
@@ -168,7 +200,7 @@ def _open_session_file(folder: Path) -> tuple[Path, logging.FileHandler, bool]:
     Deletes the sessions beyond `KEEP_SESSIONS`."""
     folder.mkdir(parents=True, exist_ok=True)
     earlier = _session_files(folder)
-    previous_crashed = bool(earlier) and not _ended_normally(earlier[-1])
+    previous_crashed = bool(earlier) and _crashed(earlier[-1])
     path = _create_file(folder)
     # Appends, so faulthandler's direct writes and the handler's don't overwrite
     # each other.
@@ -207,6 +239,7 @@ def _add_handlers(
 
 def _log_header(game: str, version: str) -> None:
     try:
+        logger.info("PID %d", os.getpid())  # read by _crashed()
         logger.info("%s %s, pygamine %s", game, version, pygamine_version())
         logger.info(
             "OS: %s %s (%s)", platform.system(), platform.release(), platform.version()
@@ -236,9 +269,9 @@ def logs_folder() -> Path | None:
 
 
 def previous_session_crashed() -> bool:
-    """True when the session before this one left no `CLEAN_EXIT_LINE`. False
-    before `setup()`, on the web and on the first session. Another instance of
-    the game still running at `setup()` looks the same as a crashed one."""
+    """True when the session before this one left no `CLEAN_EXIT_LINE` and its
+    process is gone. False before `setup()`, on the web and on the first
+    session."""
     return _session is not None and _session.previous_crashed
 
 

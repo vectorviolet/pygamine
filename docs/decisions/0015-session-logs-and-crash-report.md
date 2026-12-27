@@ -36,8 +36,9 @@ behind. Games call `logging.exception(...)`, but nothing configures a handler.
 ## Consequences
 
 - The logs can contain player names and server addresses. Nothing is uploaded.
-- A second instance started while one is still running sees no end line yet and shows the
-  notice. Telling the two apart needs a lock or a process check per platform; not done.
+- The header has the process ID. A previous log without the end line whose process still runs
+  is another instance of the game, not a crash. Only the newest earlier log is read, and a
+  process ID reused by another program hides that crash's notice.
 - A game that quits without `Application.exit()` or leaving the loop (for example a bare
   `sys.exit()`) calls `logs.end_session()` first, or the next start reports a crash.
 - A thread crash followed by a normal exit shows no notice on the next start.

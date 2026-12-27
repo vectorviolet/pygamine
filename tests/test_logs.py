@@ -244,6 +244,33 @@ def test_previous_session_crashed_reads_the_newest_log(tmp_path, ended):
     assert logs.previous_session_crashed() is not ended
 
 
+@pytest.mark.parametrize("running", [True, False])
+def test_a_previous_session_still_running_is_not_a_crash(monkeypatch, running):
+    first = logs.setup("mygame", "1")
+    logs._reset()
+    other = os.getpid() + 1
+    text = first.read_text(encoding="utf-8")
+    first.write_text(text.replace(f"PID {os.getpid()}", f"PID {other}"), "utf-8")
+    asked = []
+    monkeypatch.setattr(
+        logs, "_process_running", lambda pid: asked.append(pid) or running
+    )
+
+    logs.setup("mygame", "1")
+
+    assert asked == [other]
+    assert logs.previous_session_crashed() is not running
+
+
+def test_the_process_check_tells_a_running_process_from_an_ended_one():
+    child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        assert logs._process_running(child.pid) is True
+    finally:
+        child.communicate(b"\n")
+    assert logs._process_running(child.pid) is False
+
+
 def test_the_first_session_reports_no_crash():
     logs.setup("mygame", "1")
     assert logs.previous_session_crashed() is False
