@@ -15,6 +15,15 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-27
+
+Session log files and a crash report, the shared `Odometer`, hover text colors and Android store
+support. Chokepoint, Highrise and The Hunted pass their full suites and mypy against this release.
+Logic Games (1 test) needs translations of the two new notice keys (see Changed). Standoff (11 store
+tests) needs its Android upload and platform listed in `store.yaml`, now that the store tool reads
+`android.yml`; its bump PR also drops the `EXTRA_PLATFORMS` workaround and that workaround's tests.
+mypy is clean in all five.
+
 ### Added
 
 - Session log files and a crash report (#131, ADR 0015): `pygamine.app.logs` (also `from pygamine import logs`).
