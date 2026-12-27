@@ -185,7 +185,10 @@ def test_the_style_is_shared_and_replacing_it_rebuilds(clock, table):
 
 
 def test_text_keys_list_the_engine_keys():
-    assert Notice.TEXT_KEYS == ("notice.private_window",)
+    assert Notice.TEXT_KEYS == (
+        "notice.private_window",
+        "notice.last_session_crashed",
+    )
 
 
 def test_web_startup_shows_the_private_window_notice_once(browser, clock, table):

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     # nothing in this file references them outside of __all__/_EXPORTS.
 
     # Application / window management
+    from pygamine.app import logs as logs
     from pygamine.app.application import Application as Application
     from pygamine.app.mouse import Mouse as Mouse
     from pygamine.app.camera import Camera as Camera, Drawable as Drawable
@@ -175,6 +176,7 @@ if TYPE_CHECKING:
 _EXPORTS: dict[str, str] = {
     # Application / window management
     "Application": "pygamine.app.application",
+    "logs": "pygamine.app.logs",  # the module: `logs.setup()`
     "Mouse": "pygamine.app.mouse",
     "Camera": "pygamine.app.camera",
     "Drawable": "pygamine.app.camera",
@@ -277,7 +279,9 @@ def __getattr__(name: str) -> Any:
     module_path = _EXPORTS.get(name)
     if module_path is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    value = getattr(import_module(module_path), name)
+    module = import_module(module_path)
+    # An export named after its own module is the module itself.
+    value = module if module_path.endswith(f".{name}") else getattr(module, name)
     globals()[name] = value  # cache on the module so repeat access skips __getattr__
     return value
 

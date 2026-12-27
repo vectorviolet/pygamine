@@ -67,6 +67,7 @@ matching dependency entry.
 | Module | Exports | Notes |
 |---|---|---|
 | `app.application` | `Application` | Top-level run loop (`init/run/handle_event/update/draw`), fullscreen toggle, debug overlay hook, `self.splash`/`show_splash()`, opt-in `fixed_aspect` letterboxing |
+| `app.logs` | `logs` (the module) | Session log files and the crash report; see [Logs and crash report](#logs-and-crash-report) |
 | `app.mouse` | `Mouse` | Cursor position; named hardware cursor states (`set_cursors`/`set_cursor_state`, scaled with the window, software fallback) or a software custom-cursor `GameObject` |
 | `app.camera` | `Camera` | Edge-scroll camera with world↔screen transforms |
 | `app.pacing` | `FramePacer` | Frame cap behind `Application.set_fps_limit()`: sleeps, then spins the last 1.5 ms, so 144/165 are exact. `Application.fps`, `refresh_rate()` and `set_vsync()` (always False for now, ADR 0013) sit next to it |
@@ -242,6 +243,34 @@ rows = db.execute_safely(
 ```
 
 `execute_safely` handles connect/commit/disconnect in one call; use `connect/execute/commit/disconnect` directly when you need to batch operations. Any failure raises `DatabaseError` (`from pygamine import DatabaseError`) — catch it (or let it propagate) rather than checking a return value.
+
+### Logs and crash report
+
+Installed builds have no console. One call at startup, before anything that can fail, keeps a
+log of each session and reports crashes (ADR 0015):
+
+```python
+from pygamine.app import logs
+
+logs.setup("mygame", "1.2.0")
+```
+
+- The root `logging` logger writes INFO and up to one file per session, so a game just uses
+  `logging.getLogger(__name__)`. The newest 10 files are kept: in
+  `packaged_data_dir("mygame", "logs")` in a packaged build (on Windows
+  `%APPDATA%\VectorViolet\mygame\logs`), in `logs/` in the current folder from source (add it
+  to `.gitignore`). On the web it all goes to the browser console.
+- An uncaught exception writes its traceback to the file and opens a system message box with
+  "Open logs folder" and "Close". `faulthandler` writes native crashes there too.
+- After a session that did not end normally, `Application` shows a notice on the next start.
+  Translate it under the `notice.last_session_crashed` key.
+- A game that quits without `Application.exit()` or leaving the main loop calls
+  `logs.end_session()` first.
+- For a "Logs" button in Settings: show it when `logs.can_open_logs_folder()` (False on the web
+  and Android) and call `logs.open_logs_folder()`.
+
+The logs stay on the player's computer; nothing is uploaded. They can contain player names and
+server addresses.
 
 ## Code style
 

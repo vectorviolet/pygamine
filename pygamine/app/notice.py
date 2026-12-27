@@ -18,8 +18,9 @@ look for both by assigning a new `PillStyle` to `notice_slot.style`.
 
 Notice text comes from localization (the `key`) with the English `fallback`
 when the game has no such key. On the web the engine shows
-`notice.private_window` once per page load (see `Application`); the engine's
-own keys are listed in `Notice.TEXT_KEYS`.
+`notice.private_window` once per page load, and on start it shows
+`notice.last_session_crashed` after a crashed session (see `Application` and
+`pygamine.app.logs`); the engine's own keys are listed in `Notice.TEXT_KEYS`.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ PRIVATE_WINDOW_KEY = "notice.private_window"
 PRIVATE_WINDOW_TEXT = (
     "Progress is saved in this browser. Private windows don't keep it."
 )
+
+CRASH_NOTICE_KEY = "notice.last_session_crashed"
+CRASH_NOTICE_TEXT = "The game closed unexpectedly last time. Logs: Settings > Logs"
 
 DEFAULT_HOLD_MS = 6000
 DEFAULT_FADE_MS = 500
@@ -163,7 +167,7 @@ class Notice:
 
     # Every localization key the engine itself shows, so a game can whitelist
     # them in a "no unused key" test or check its language files for them.
-    TEXT_KEYS: tuple[str, ...] = (PRIVATE_WINDOW_KEY,)
+    TEXT_KEYS: tuple[str, ...] = (PRIVATE_WINDOW_KEY, CRASH_NOTICE_KEY)
 
     def __init__(self, slot: BottomSlot | None = None) -> None:
         self.slot = slot if slot is not None else BottomSlot()
