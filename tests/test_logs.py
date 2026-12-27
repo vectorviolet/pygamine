@@ -213,6 +213,39 @@ def test_a_failing_message_box_only_goes_to_the_log(box, monkeypatch):
     assert seen == [KeyError]
 
 
+def _fail() -> None:
+    raise KeyError("boom")
+
+
+def test_run_guarded_reports_the_exception_once_and_exits_1(box, monkeypatch):
+    seen = []
+    monkeypatch.setattr(sys, "excepthook", lambda *args: seen.append(args[0]))
+    path = logs.setup("mygame", "1")
+
+    with pytest.raises(SystemExit) as exit_info:
+        logs.run_guarded(_fail)
+
+    assert exit_info.value.code == 1
+    assert seen == [KeyError]
+    assert len(box) == 1
+    assert "KeyError: 'boom'" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("stop", [SystemExit(3), KeyboardInterrupt()])
+def test_run_guarded_lets_a_deliberate_stop_through(monkeypatch, stop):
+    seen = []
+    monkeypatch.setattr(sys, "excepthook", lambda *args: seen.append(args))
+
+    def main() -> None:
+        raise stop
+
+    with pytest.raises(type(stop)) as raised:
+        logs.run_guarded(main)
+
+    assert raised.value is stop
+    assert seen == []
+
+
 def test_ctrl_c_is_not_a_crash(box):
     path = logs.setup("mygame", "1")
     sys.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)

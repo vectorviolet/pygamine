@@ -178,6 +178,8 @@ Every file has one home, so no copy goes stale:
       (`logs.open_logs_folder()`, shown when `logs.can_open_logs_folder()`). `logs/` is in
       `.gitignore`, and `notice.last_session_crashed` and `notice.last_session_crashed_no_button`
       are translated.
+- [ ] The game's entry point runs through `logs.run_guarded` so a packaged build shows one crash
+      dialog.
 
 ### Optional (larger games)
 

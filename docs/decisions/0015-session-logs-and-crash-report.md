@@ -27,6 +27,10 @@ behind. Games call `logging.exception(...)`, but nothing configures a handler.
   thread leaves the game running: a box could open behind the game and block the thread, so it
   is only logged.
   `KeyboardInterrupt` counts as a normal end. `faulthandler` writes native crashes to the file.
+- **One dialog:** a windowed PyInstaller build shows its own traceback dialog when the script
+  ends with an exception, also with `disable_windowed_traceback=True` (which only hides the
+  traceback). So the entry point runs through `logs.run_guarded(main)`, which calls
+  `sys.excepthook` itself and exits with code 1.
 - **Next start:** `Application` writes "session ended normally" after `exit()` or when its loop
   returns. If the previous log lacks that line, it shows the `notice.last_session_crashed`
   notice, or `notice.last_session_crashed_no_button` where the folder can't be opened. A box that could not be shown, or a native crash, is still reported this way.

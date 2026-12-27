@@ -253,6 +253,7 @@ log of each session and reports crashes (ADR 0015):
 from pygamine.app import logs
 
 logs.setup("mygame", "1.2.0")
+logs.run_guarded(main)  # the game's own entry function
 ```
 
 - The root `logging` logger writes INFO and up to one file per session, so a game just uses
@@ -264,6 +265,8 @@ logs.setup("mygame", "1.2.0")
 - An uncaught exception writes its traceback to the file. On the main thread it also opens a
   system message box with "Open logs folder" and "Close"; a crash on another thread is only
   logged. `faulthandler` writes native crashes there too.
+- Run the entry point through `logs.run_guarded(main)`: without it a windowed PyInstaller build
+  shows its own "Unhandled exception in script" dialog after the message box.
 - After a session that did not end normally, `Application` shows a notice on the next start.
   Translate it under the `notice.last_session_crashed` key, and the one without the
   "Settings > Logs" part (Android) under `notice.last_session_crashed_no_button`.

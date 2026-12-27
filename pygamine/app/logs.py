@@ -6,6 +6,9 @@ A game turns it on with one call at startup, before anything that can fail::
 
     logs.setup("mygame", "1.2.0")
 
+and the entry point runs through `run_guarded(main)`, so a packaged build shows
+one crash dialog.
+
 From then on the root `logging` logger writes to one file per session (the
 newest `KEEP_SESSIONS` are kept), in the game's user data folder in a packaged
 build (`packaged_data_dir(game, "logs")`) and in `logs/` in the current folder
@@ -126,6 +129,18 @@ def _install_hooks(file_handler: logging.FileHandler | None) -> None:
     if file_handler is not None:
         assert file_handler.stream is not None, "opened without delay"
         faulthandler.enable(file=file_handler.stream, all_threads=True)
+
+
+def run_guarded(main: Callable[[], object]) -> None:
+    """Runs the game's `main()` and hands an uncaught exception to
+    `sys.excepthook` itself, then exits with code 1. A windowed PyInstaller
+    build otherwise shows its bootloader's own traceback dialog after the crash
+    box. SystemExit and KeyboardInterrupt pass through."""
+    try:
+        main()
+    except Exception:
+        sys.excepthook(*sys.exc_info())
+        sys.exit(1)
 
 
 def _sort_key(path: Path) -> tuple[str, int]:
