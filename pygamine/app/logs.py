@@ -12,9 +12,9 @@ build (`packaged_data_dir(game, "logs")`) and in `logs/` in the current folder
 from source (git-ignore it). On the web there are no files: it all goes to the
 browser console.
 
-An uncaught exception, on any thread, writes its traceback to the log and
-opens a system message box. `faulthandler` writes native crashes to the same
-file. `Application` logs the end of a session that ends normally; when the
+An uncaught exception writes its traceback to the log. On the main thread it
+also opens a system message box; a crash on another thread is only logged.
+`faulthandler` writes native crashes to the same file. `Application` logs the end of a session that ends normally; when the
 previous session's log has no such line, it shows a notice on the next start
 (`previous_session_crashed()`). The logs stay on the player's computer and can
 contain player names and server addresses.
@@ -69,7 +69,6 @@ class _Session:
     excepthook: Callable[..., Any]
     threading_excepthook: Callable[..., Any]
     ended: bool = False
-    thread_box_shown: bool = False
 
 
 _session: _Session | None = None
@@ -349,6 +348,8 @@ def _excepthook(
 def _threading_excepthook(args: threading.ExceptHookArgs) -> None:
     session = _session
     assert session is not None, "the hook is only installed by setup()"
+    # No message box: the game keeps running, so it could open behind a
+    # fullscreen window and block this thread where nobody sees it.
     try:
         if not issubclass(args.exc_type, SystemExit):  # Python ignores it too
             value = args.exc_value
@@ -361,10 +362,6 @@ def _threading_excepthook(args: threading.ExceptHookArgs) -> None:
                 value,
                 args.exc_traceback,
             )
-            # The game keeps running, so one box is enough.
-            if not session.thread_box_shown:
-                session.thread_box_shown = True
-                _show_crash_box(session)
     finally:
         session.threading_excepthook(args)
 

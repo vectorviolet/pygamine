@@ -20,10 +20,11 @@ behind. Games call `logging.exception(...)`, but nothing configures a handler.
 - **Handlers:** the root logger gets the file at INFO and up (its level is lowered to INFO if
   it was higher). If it had no handler, stderr gets warnings and up, as Python's last-resort
   handler did before; without a file, everything does.
-- **Crashes:** `sys.excepthook` and `threading.excepthook` log the traceback, show
-  `pygame.display.message_box` and then call the previous hook, so the process ends as it did.
-  On the main thread the window is closed first, because a fullscreen window can cover the box.
-  A crashing thread leaves the game running, so only the first one shows a box.
+- **Crashes:** `sys.excepthook` and `threading.excepthook` log the traceback and then call the
+  previous hook, so the process ends as it did. On the main thread it also closes the window
+  (a fullscreen one can cover the box) and shows `pygame.display.message_box`. A crashing
+  thread leaves the game running: a box could open behind the game and block the thread, so it
+  is only logged.
   `KeyboardInterrupt` counts as a normal end. `faulthandler` writes native crashes to the file.
 - **Next start:** `Application` writes "session ended normally" after `exit()` or when its loop
   returns. If the previous log lacks that line, it shows the `notice.last_session_crashed`

@@ -260,8 +260,9 @@ logs.setup("mygame", "1.2.0")
   `packaged_data_dir("mygame", "logs")` in a packaged build (on Windows
   `%APPDATA%\VectorViolet\mygame\logs`), in `logs/` in the current folder from source (add it
   to `.gitignore`). On the web it all goes to the browser console.
-- An uncaught exception writes its traceback to the file and opens a system message box with
-  "Open logs folder" and "Close". `faulthandler` writes native crashes there too.
+- An uncaught exception writes its traceback to the file. On the main thread it also opens a
+  system message box with "Open logs folder" and "Close"; a crash on another thread is only
+  logged. `faulthandler` writes native crashes there too.
 - After a session that did not end normally, `Application` shows a notice on the next start.
   Translate it under the `notice.last_session_crashed` key.
 - A game that quits without `Application.exit()` or leaving the main loop calls

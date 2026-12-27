@@ -191,21 +191,20 @@ def test_ctrl_c_is_not_a_crash(box):
     assert logs.CLEAN_EXIT_LINE in path.read_text(encoding="utf-8")
 
 
-def test_a_thread_crash_is_logged_and_shown_once(box):
+def test_a_thread_crash_is_only_logged(box):
     path = logs.setup("mygame", "1")
 
     def fail() -> None:
         raise RuntimeError("in the thread")
 
-    for _ in range(2):
-        thread = threading.Thread(target=fail, name="net")
-        thread.start()
-        thread.join()
+    thread = threading.Thread(target=fail, name="net")
+    thread.start()
+    thread.join()
 
     text = path.read_text(encoding="utf-8")
-    assert text.count("Uncaught exception in thread net") == 2
+    assert "Uncaught exception in thread net" in text
     assert "RuntimeError: in the thread" in text
-    assert len(box) == 1
+    assert box == []
 
 
 @pytest.mark.parametrize("ended", [True, False])
