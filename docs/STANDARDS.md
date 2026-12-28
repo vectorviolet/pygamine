@@ -169,6 +169,35 @@ Every file has one home, so no copy goes stale:
 - [ ] Third-party files never go in `art/` (they stay in the asset library); `art/` files are
       the game's own, MIT like the code.
 
+## User interface
+
+Rules for every menu, popup and HUD, in small games too. An existing screen that breaks one is
+fixed when it is next restyled; a new screen follows them from the start.
+
+- [ ] One panel style across the game: menus, popups, settings and HUD panels share their
+      background, corners, fonts and title style.
+- [ ] One "selected" look for mouse hover and keyboard or gamepad focus, the same on every
+      control, and at least as readable as the control's normal look. Exactly one control has it
+      at a time.
+- [ ] Gray means unavailable and nothing else, so it is never the hover or focus look.
+- [ ] Text contrast is at least 4.5:1 against what is behind it, or 3:1 for large text (24 px and
+      up, or 19 px and up in bold, at the size drawn), in every state of a control. A disabled
+      control is exempt. A test measures the button and panel color pairs.
+- [ ] A button stands out from the panel it is on.
+- [ ] One main action per screen or popup, in the accent color (Play, Resume, Play again); the
+      other actions are quieter.
+- [ ] Actions of the same importance share one size and one text size. A caption that doesn't fit
+      is reworded, or the whole group gets smaller, never one button alone.
+- [ ] Back is not one of the options: it is a small button at the lower left, in the same place
+      and size on every page, and Esc does the same. In a pause menu the button that returns to
+      the game is the main action and is called Resume.
+- [ ] Red buttons are only for destructive actions. An action that can't be undone (deleting a
+      save, resetting the settings) asks first, with Cancel focused.
+- [ ] Text says what the player gets, in plain words ("Music volume", not "BGM volume"), and the
+      same thing has the same name everywhere.
+- [ ] No screen says the same thing twice, and a card or row shows only what the player needs to
+      choose.
+
 ## Game
 
 - [ ] If the game saves anything, saves go in the user data folder in packaged builds (pygamine

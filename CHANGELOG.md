@@ -15,6 +15,11 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+### Development
+
+- `docs/STANDARDS.md` has a User interface section: one panel and one selected look, text contrast,
+  one main action per screen, where Back goes, and what asks first.
+
 ## [2.1.0] — 2026-12-27
 
 Session log files and a crash report, the shared `Odometer`, hover text colors and Android store
