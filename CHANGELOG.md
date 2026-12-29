@@ -15,6 +15,17 @@ change. Anything before `e5c1fa6` (the commit that first introduced
 
 ## [Unreleased]
 
+### Added
+
+- `GameAudio.play_clip(path, loops=0)`: streams a one-shot sound on the music stream at the SFX volume, for
+  effects too long to decode up front (#139).
+
+### Fixed
+
+- The splash clip follows the SFX volume (master × SFX), not the music volume: SFX 0 silences it and music 0
+  doesn't; a change applies while it plays (#139). An `ImageSequenceMedia` audio manager with `play_clip()`
+  gets that; one with only `play_music()` is called as before.
+
 ### Development
 
 - `docs/STANDARDS.md` has a User interface section: one panel and one selected look, text contrast,

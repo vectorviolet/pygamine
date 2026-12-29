@@ -452,6 +452,115 @@ def test_standard_splash_plays_through_the_given_audio_manager(display):
     assert audio.stopped is True
 
 
+class MixerMusic:
+    """Stands in for pygame.mixer.music, keeping the stream's volume."""
+
+    def __init__(self):
+        self.volume = 1.0
+        self.playing = False
+
+    def load(self, path):
+        pass
+
+    def play(self, loops):
+        self.playing = True
+
+    def stop(self):
+        self.playing = False
+
+    def pause(self):
+        self.playing = False
+
+    def unload(self):
+        pass
+
+    def set_volume(self, volume):
+        self.volume = volume
+
+
+@pytest.fixture
+def stream(monkeypatch):
+    """A fake music stream, with GameAudio's class-wide volumes restored
+    after the test."""
+    for name in ("_master_volume", "_music_volume", "_sfx_volume"):
+        monkeypatch.setattr(GameAudio, name, 1.0)
+    monkeypatch.setattr(GameAudio, "_stream_is_clip", False)
+    if not pygame.mixer.get_init():
+        pygame.mixer.init()
+    fake = MixerMusic()
+    monkeypatch.setattr(pygame.mixer, "music", fake)
+    return fake
+
+
+@pytest.mark.parametrize(
+    ("master", "music", "sfx", "paused", "heard"),
+    [
+        (0.0, 1.0, 1.0, False, 0.0),
+        (1.0, 1.0, 0.0, False, 0.0),
+        (1.0, 0.0, 1.0, False, 1.0),
+        (1.0, 1.0, 1.0, True, 1.0),
+        (0.5, 0.2, 0.8, False, 0.4),
+    ],
+    ids=["master-0", "sfx-0", "music-0", "music-paused", "master-x-sfx"],
+)
+def test_standard_splash_clip_follows_the_sfx_volume(
+    display, stream, master, music, sfx, paused, heard
+):
+    audio = GameAudio()
+    audio.set_master_volume(master)
+    audio.set_music_volume(music)
+    audio.set_sfx_volume(sfx)
+    if paused:
+        audio.pause_music()
+    clip, _logo = standard_splash_media(audio)
+
+    clip.fit((32, 18))
+
+    assert stream.playing is True
+    assert stream.volume == pytest.approx(heard)
+    clip.skip()
+
+
+@pytest.mark.parametrize("end", ["finish", "skip"])
+def test_after_the_clip_music_is_at_the_music_volume_again(
+    display, stream, fake_ticks, end
+):
+    GameAudio.set_music_volume(0.3)
+    audio = GameAudio()
+    clip, _logo = standard_splash_media(audio)
+    fake_ticks["t"] = 0
+    clip.fit((32, 18))
+    audio.set_sfx_volume(0.6)  # while it plays
+    assert stream.volume == pytest.approx(0.6)
+
+    if end == "finish":
+        fake_ticks["t"] = 10_000  # 240 frames at 24 fps
+        clip.update()
+    else:
+        clip.skip()
+
+    assert clip.is_finished() is True
+    assert stream.playing is False
+    assert stream.volume == pytest.approx(0.3)
+    audio.set_sfx_volume(0.9)
+    assert stream.volume == pytest.approx(0.3)
+
+
+def test_an_audio_manager_with_play_clip_gets_the_clip(display):
+    class ClipAudio(FakeAudio):
+        def play_clip(self, path, loops=0):
+            self.clips = [(path, loops)]
+
+    audio = ClipAudio()
+    clip, _logo = standard_splash_media(audio)
+    clip.fit((32, 18))
+    clip.skip()
+
+    assert audio.clips == [(str(BRANDING_DIR / "vectorviolet" / "splash.ogg"), 0)]
+    assert audio.played == []
+    assert audio.stopped is True
+
+
 def test_standard_splash_keeps_each_items_own_fades_by_default(display):
     clip, logo = standard_splash_media(FakeAudio())
     assert (clip._fade_in_ms, clip._fade_out_ms) == (0, 0)

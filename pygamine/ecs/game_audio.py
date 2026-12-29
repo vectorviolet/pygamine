@@ -33,6 +33,12 @@ them as they are. A game that plays on a reserved channel of its own (2, say)
 sets that channel's volume itself: use effective_sfx_volume() for it so the
 master volume applies there too.
 
+A one-shot clip too long to decode up front (the splash's sound) is a sound
+effect that streams: play_clip() puts it on the music stream at
+effective_sfx_volume(), and SFX volume changes reach it while it's there. It
+takes the place of any music; play_music() and stop_music() put the stream
+back on the music volume.
+
 The mixer is process-global, so the volumes and the SFX settings (pool size,
 what happens when the pool is full) are class-level too, shared by every
 GameAudio.
@@ -67,6 +73,10 @@ class GameAudio:
     # value set (0-1); the channels play at master * music / master * SFX.
     _master_volume: ClassVar[float] = 1.0
     _music_volume: ClassVar[float] = 1.0
+    # True while the music stream holds a play_clip() clip, which plays at the
+    # SFX volume. Class-wide like the stream itself: one instance may play it
+    # and another change a volume or stop it.
+    _stream_is_clip: ClassVar[bool] = False
     # SFX state, shared by every instance too.
     _sfx_volume: ClassVar[float] = 1.0
     _sfx_channels: ClassVar[int] = DEFAULT_SFX_CHANNELS
@@ -107,6 +117,16 @@ class GameAudio:
         repeats after the first play; -1 loops forever. If the file can't be
         loaded this raises and the music already playing (and its paused
         state) is left as it was."""
+        self._stream(path, loops, is_clip=False)
+
+    def play_clip(self, path: PathArg, loops: int = 0) -> None:
+        """Like play_music(), for a sound effect that has to stream: it plays
+        at the effective SFX volume instead, once by default. It uses the music
+        stream, so it replaces the music and stop_music() ends it. Pausing the
+        music beforehand doesn't silence it."""
+        self._stream(path, loops, is_clip=True)
+
+    def _stream(self, path: PathArg, loops: int, *, is_clip: bool) -> None:
         file = os.fspath(path)
         # Checked here, not left to mixer.music.load(): in the browser pygbag's
         # load() stops the current track first and treats a path that is not a
@@ -115,6 +135,7 @@ class GameAudio:
         if not os.path.isfile(file):
             raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), file)
         mixer.music.load(file)
+        GameAudio._stream_is_clip = is_clip  # only once the load has succeeded
         GameAudio._apply_music_volume()
         # Desktop pygame's mixer.music.play(n) counts total plays for n >= 1
         # (Channel.play counts extra repeats). In the browser pygbag replaces
@@ -141,6 +162,11 @@ class GameAudio:
         mixer.music.stop()
         mixer.music.unload()
         self._music_paused = False
+        if GameAudio._stream_is_clip:
+            # Don't leave the SFX volume on the stream for whoever uses
+            # mixer.music next.
+            GameAudio._stream_is_clip = False
+            GameAudio._apply_music_volume()
 
     def toggle_music(self) -> None:
         if self._music_paused:
@@ -305,16 +331,22 @@ class GameAudio:
 
     @staticmethod
     def set_sfx_volume(volume: float) -> None:
-        """Applies to every SFX, including ones already playing. Clamped to
-        0-1."""
+        """Applies to every SFX, including ones already playing and a
+        play_clip() clip. Clamped to 0-1."""
         GameAudio._sfx_volume = clamp01(volume)
         GameAudio._apply_sfx_volume()
+        if GameAudio._stream_is_clip:
+            GameAudio._apply_music_volume()
 
     @classmethod
     def _apply_music_volume(cls) -> None:
         if not mixer.get_init():
             return
-        mixer.music.set_volume(cls.effective_music_volume())
+        mixer.music.set_volume(
+            cls.effective_sfx_volume()
+            if cls._stream_is_clip
+            else cls.effective_music_volume()
+        )
 
     @classmethod
     def _apply_sfx_volume(cls) -> None:

@@ -227,7 +227,13 @@ class ImageSequenceMedia:
 
     `fade_in_ms` / `fade_out_ms` fade the picture in from black at the start
     and out to black at the end (0, the default, cuts straight in or out);
-    the audio plays at full volume throughout.
+    the audio doesn't fade.
+
+    The audio is a one-shot sound, so it follows the SFX volume: it goes to
+    `audio_manager.play_clip(path, loops=0)` (GameAudio has one). An audio
+    manager of a game's own without play_clip() gets
+    play_music(path, loops=0) and decides the volume itself. Either way
+    stop_music() ends it.
 
     Frames are loaded and scaled on a background thread into a small bounded
     queue, so playback starts at once and memory stays flat. The frame shown
@@ -295,7 +301,10 @@ class ImageSequenceMedia:
         self._loader.start(target_size)
 
         if self._audio_manager and self._audio_path:
-            self._audio_manager.play_music(self._audio_path, loops=0)
+            play = getattr(self._audio_manager, "play_clip", None)
+            if play is None:
+                play = self._audio_manager.play_music
+            play(self._audio_path, loops=0)
 
     def update(self) -> None:
         if self._finished or self._start_time is None:
@@ -363,9 +372,11 @@ def standard_splash_media(
     and changes in one place. Append a game's own items after it, e.g.
     `SplashScreen([*standard_splash_media(self.audio), title_card])`.
 
-    Pass the game's GameAudio so the clip plays at its music volume; without
-    one it plays through a GameAudio of its own. Either way the clip stops
-    its audio when it ends, so start a game's music after the splash.
+    The clip's sound plays at the SFX volume (master x SFX), not the music
+    volume, also while the music is paused. Pass the game's GameAudio; without
+    one it plays through a GameAudio of its own (volumes are shared by every
+    GameAudio). Either way the clip stops its audio when it ends, so start a
+    game's music after the splash.
 
     `fade_in_ms` / `fade_out_ms` apply to both items; left as None, each keeps
     its own default (the clip cuts in and out, the logo fades in over 1.5 s
