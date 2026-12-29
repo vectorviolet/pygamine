@@ -122,6 +122,7 @@ def _reset_channels() -> Iterator[None]:
     GameAudio._master_volume = 1.0
     GameAudio._music_volume = 1.0
     GameAudio._sfx_volume = 1.0
+    GameAudio._stream_is_clip = False
     GameAudio._sfx_channels = DEFAULT_SFX_CHANNELS
     GameAudio._steal_oldest = False
     GameAudio._max_copies_per_sound = None
@@ -323,6 +324,98 @@ def test_volume_changes_reach_the_fake_music_live(long_sound_path):
         audio.set_music_volume(0.5)
         audio.set_master_volume(0.5)
     assert fake.volume == 0.25
+
+
+# ── play_clip: a streamed sound effect ────────────────────────────────
+
+
+def _volumes(master: float, music: float, sfx: float) -> None:
+    GameAudio.set_master_volume(master)
+    GameAudio.set_music_volume(music)
+    GameAudio.set_sfx_volume(sfx)
+
+
+def test_play_clip_streams_once_at_the_master_times_sfx_volume(
+    long_sound_path, monkeypatch
+):
+    monkeypatch.setattr(sys, "platform", "linux")
+    _volumes(master=0.5, music=0.2, sfx=0.8)
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_clip(long_sound_path)
+    assert ("play", 0) in fake.calls
+    assert fake.volume == pytest.approx(0.4)
+
+
+def test_volume_changes_reach_a_playing_clip_from_any_instance(long_sound_path):
+    fake = FakeMusic()
+    with _fake_music(fake):
+        GameAudio().play_clip(long_sound_path)
+        other = GameAudio()
+        other.set_sfx_volume(0.5)
+        assert fake.volume == 0.5
+        other.set_master_volume(0.5)
+        assert fake.volume == 0.25
+        other.set_music_volume(0.0)
+        assert fake.volume == 0.25
+        other.set_sfx_volume(0.0)
+        assert fake.volume == 0.0
+
+
+def test_the_sfx_volume_leaves_a_music_track_alone(long_sound_path):
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        audio.play_music(long_sound_path)
+        fake.calls.clear()
+        audio.set_sfx_volume(0.0)
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("stop_first", [True, False])
+def test_music_after_a_clip_is_at_the_music_volume(
+    long_sound_path, other_long_sound_path, stop_first
+):
+    _volumes(master=1.0, music=0.3, sfx=0.9)
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        audio.play_clip(long_sound_path)
+        if stop_first:
+            GameAudio().stop_music()  # any instance
+            assert fake.volume == pytest.approx(0.3)
+        audio.play_music(other_long_sound_path)
+        assert fake.volume == pytest.approx(0.3)
+        audio.set_sfx_volume(0.1)
+        assert fake.volume == pytest.approx(0.3)
+
+
+def test_a_clip_plays_while_the_music_is_paused(long_sound_path):
+    audio = GameAudio(music_path=long_sound_path)
+    audio.pause_music()
+
+    audio.play_clip(long_sound_path)
+
+    assert audio.is_music_paused is False  # as play_music() does
+    assert mixer.music.get_busy() is True
+
+
+@pytest.mark.parametrize("playing", ["music", "clip"])
+def test_a_failed_load_keeps_the_streams_volume(long_sound_path, tmp_path, playing):
+    _volumes(master=1.0, music=0.3, sfx=0.9)
+    fake = FakeMusic()
+    audio = GameAudio()
+    with _fake_music(fake):
+        if playing == "music":
+            audio.play_music(long_sound_path)
+            failing, expected = audio.play_clip, 0.3
+        else:
+            audio.play_clip(long_sound_path)
+            failing, expected = audio.play_music, 0.9
+        with pytest.raises(FileNotFoundError):
+            failing(tmp_path / "missing.ogg")
+        audio.set_master_volume(1.0)  # re-applies the stream's volume
+    assert fake.volume == pytest.approx(expected)
 
 
 # ── pause_music / resume_music / toggle_music ──────────────────────────
